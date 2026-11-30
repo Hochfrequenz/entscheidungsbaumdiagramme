@@ -14,6 +14,11 @@
       "route": "/swa-redirect-test-star/*",
       "redirect": "https://ebd.hochfrequenz.app/*",
       "statusCode": 301
+    },
+    {
+      "route": "/swa-redirect-exact-control",
+      "redirect": "https://ebd.hochfrequenz.app/control-target",
+      "statusCode": 301
     }
   ],
   "responseOverrides": {
