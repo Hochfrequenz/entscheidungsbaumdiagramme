@@ -1,4 +1,21 @@
 {
+  "routes": [
+    {
+      "route": "/swa-redirect-test-bare/*",
+      "redirect": "https://ebd.hochfrequenz.app",
+      "statusCode": 301
+    },
+    {
+      "route": "/swa-redirect-test-slash/*",
+      "redirect": "https://ebd.hochfrequenz.app/",
+      "statusCode": 301
+    },
+    {
+      "route": "/swa-redirect-test-star/*",
+      "redirect": "https://ebd.hochfrequenz.app/*",
+      "statusCode": 301
+    }
+  ],
   "responseOverrides": {
     "404": {
       "rewrite": "/404.html"
