@@ -4,7 +4,7 @@ Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenles
 Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
 Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per Auth0 (OAuth 2.1 Resource Server, wie `ahbicht-functions`).
 
-Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info`.
+Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt wie die ganze Website eine Anmeldung voraus).
 
 ## Tools
 
@@ -27,16 +27,16 @@ Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabel
 
 Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung egal). Siehe `src/ebd_mcp/settings.py`.
 
-| Variable                    | Bedeutung                                                                                               | Default      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------ |
-| `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                     | -            |
-| `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`) | -            |
-| `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                  | Audience     |
-| `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                    | `true`       |
-| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)              | `/app/data`  |
-| `EBD_DATA_COMMIT`           | Commit der Daten, nur Anzeige in `/healthz` (im Image per Build-Arg gesetzt)                            | leer         |
-| `EBD_DATA_DATE`             | Datum der Daten, nur Anzeige in `/healthz` (im Image per Build-Arg gesetzt)                             | leer         |
-| `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                       | Paketversion |
+| Variable                    | Bedeutung                                                                                                            | Default      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                                  | -            |
+| `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -            |
+| `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                               | Audience     |
+| `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`       |
+| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)                           | `/app/data`  |
+| `EBD_DATA_COMMIT`           | Commit der Daten; Provenienz in jeder Tool-Antwort (`source.data_commit`) und in `/healthz` (im Image per Build-Arg) | leer         |
+| `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer         |
+| `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion |
 
 Auth ist nur aktiv, wenn **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sind.
 Ist keine gesetzt, läuft `/mcp` ohne Authentifizierung (nur lokal!). Ist genau eine gesetzt, startet der Server nicht.
@@ -102,10 +102,10 @@ Container `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp`, Port `8000`, je
 **Traefik-Routing (Variante A):** gleicher Host wie die Website, Pfad-basierte Regel auf den MCP-Container:
 
 ```
-Host(`ebd.hochfrequenz.app`) && (PathPrefix(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+Host(`ebd.hochfrequenz.app`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPrefix(`/.well-known/oauth-protected-resource`))
 ```
 
-Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
+`PathPrefix(`/mcp`)` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
 Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
 
 **Umgebungsvariablen je Umgebung:**
