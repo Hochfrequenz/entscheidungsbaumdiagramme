@@ -30,9 +30,9 @@ dependencies = [
 
 [dependency-groups]
 tests = [
-    "pytest",
-    "httpx",
-    "pyjwt[crypto]",
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "pyjwt[crypto]==2.15.1",
 ]
 linting = [
     "ruff==0.17.6",
