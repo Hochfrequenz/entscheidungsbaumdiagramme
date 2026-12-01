@@ -5,16 +5,22 @@ from datetime import date
 from typing import Literal
 
 from rebdhuhn.models import EbdTable, MultiStepInstruction
+from rebdhuhn.outcomes import EbdOutcomes, OutcomeExplanation
 
 from ebd_mcp.format_versions import UnknownFormatVersionError
+from ebd_mcp.outcomes import GraphUnavailableError, explain
 from ebd_mcp.responses import (
+    CertainStep,
     EbdBrief,
     EbdListResponse,
     FormatVersionEntry,
     FormatVersionsResponse,
     GetEbdResponse,
     PidResponse,
+    ResultCodeOccurrence,
+    ResultCodeResponse,
     Source,
+    StepAnswer,
     StepSubRow,
     ToolError,
 )
@@ -22,6 +28,9 @@ from ebd_mcp.store import EbdStore, UnknownEbdError
 
 _CONDITION_PATTERN = re.compile(r"\[\d+\]")
 _LEADING_NUMBER = re.compile(r"\d+")
+_MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
+_WILDCARD = "A**"
+_MULTI_STEP_HINT = "Prüfung endet hier nicht beim ersten Ergebnis"
 
 
 def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> str | ToolError:
@@ -110,6 +119,10 @@ def _step_key(step_number: object) -> str:
 def _numeric(step_number: object) -> int:
     match = _LEADING_NUMBER.search(_step_key(step_number))
     return int(match.group()) if match else 0
+
+
+def _ja_nein(answer: bool | None) -> Literal["ja", "nein"] | None:
+    return None if answer is None else ("ja" if answer else "nein")
 
 
 def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse:
@@ -256,7 +269,7 @@ def _step_view(
         )
     sub_rows = [
         StepSubRow(
-            answer=None if s.check_result.result is None else ("ja" if s.check_result.result else "nein"),
+            answer=_ja_nein(s.check_result.result),
             subsequent_step_number=(
                 None
                 if s.check_result.subsequent_step_number is None
@@ -323,3 +336,135 @@ def get_ebd(
         result_codes=_result_codes(table),
         multi_step_instructions=table.multi_step_instructions,
     )
+
+
+def _occurrences(table: EbdTable, code: str) -> list[ResultCodeOccurrence]:
+    """Every sub-row that yields the code, in table order."""
+    return [
+        ResultCodeOccurrence(
+            step_number=_step_key(row.step_number),
+            question=row.description,
+            answer=_ja_nein(sub_row.check_result.result),
+            note=sub_row.note,
+            ebd_references=[str(c) for c in sub_row.ebd_references],
+            multi_step_instructions=_relevant_instructions(table, _step_key(row.step_number)),
+        )
+        for row in table.rows
+        for sub_row in row.sub_rows
+        if sub_row.result_code is not None and str(sub_row.result_code).strip().upper() == code
+    ]
+
+
+def _routes(
+    explanation: OutcomeExplanation, questions: dict[str, str], max_routes: int
+) -> tuple[list[list[StepAnswer]], bool, list[str]]:
+    """Up to max_routes routes, whether routes were left out, and hints explaining why."""
+    routes = [
+        [
+            StepAnswer(step_number=s.step_number, question=questions.get(s.step_number), answer=_ja_nein(s.answer))
+            for s in route.steps
+        ]
+        for route in (explanation.routes or [])[:max_routes]
+    ]
+    count = explanation.route_count
+    if count is None:
+        return routes, True, ["Routes to this result can loop (e.g. checks repeated per position); none are listed."]
+    if count > 0 and explanation.routes is None:
+        return routes, True, [f"There are {count} routes to this result; more than {_MAX_ROUTES} are not listed."]
+    if count > len(routes):
+        return routes, True, [f"{len(routes)} of {count} routes listed; raise max_routes (up to {_MAX_ROUTES})."]
+    return routes, False, []
+
+
+def _wildcard_hints(outcomes: EbdOutcomes, code: str) -> list[str]:
+    if code == _WILDCARD:
+        hint = (
+            f"{_WILDCARD} is the wildcard outcome (has_wildcard_outcome): it stands for a concrete code named in "
+            "the notes; also check ebd_references of the occurrences and the referenced/other EBDs."
+        )
+        return [hint]
+    if outcomes.has_wildcard_outcome:
+        hint = (
+            f"This EBD also has the wildcard outcome {_WILDCARD}: a received {code} may stem from it as well "
+            f"(get_result_code with result_code='{_WILDCARD}')."
+        )
+        return [hint]
+    return []
+
+
+def get_result_code(
+    store: EbdStore,
+    today: date,
+    ebd_code: str,
+    result_code: str,
+    format_version: str | None = None,
+    max_routes: int = 5,
+) -> ResultCodeResponse | ToolError:
+    """Where a result code occurs in an EBD and which answers lead there (routes from rebdhuhn outcomes)."""
+    fv = _resolve_fv(store, today, format_version)
+    if isinstance(fv, ToolError):
+        return fv
+    table = _get_table(store, fv, ebd_code)
+    if isinstance(table, ToolError):
+        return table
+    meta = table.metadata
+    if not table.rows:
+        remark = f" Remark: {meta.remark}" if meta.remark else ""
+        return ToolError(
+            error="no_table",
+            message=f"{meta.ebd_code} ({fv}) has no decision table and therefore no result codes.{remark}",
+            hints=["Use get_ebd to see the EBD and its remark."],
+            format_version=fv,
+        )
+    code = result_code.strip().upper()
+    occurrences = _occurrences(table, code)
+    if not occurrences:
+        return ToolError(
+            error="unknown_result_code",
+            message=f"Result code {code!r} does not occur in {meta.ebd_code} ({fv}).",
+            hints=["candidates lists all result codes of this EBD."],
+            candidates=_result_codes(table),
+            format_version=fv,
+        )
+    response = ResultCodeResponse(
+        format_version=fv,
+        ebd=_brief(table),
+        result_code=code,
+        occurrences=occurrences,
+        hints=_future_hints(store, today, fv),
+        source=_source(store, fv, table, list(dict.fromkeys(o.step_number for o in occurrences))),
+    )
+    try:
+        outcomes = explain(store, fv, meta.ebd_code)
+    except GraphUnavailableError as exc:
+        response.paths_unavailable_reason = exc.reason
+    else:
+        response.has_wildcard_outcome = outcomes.has_wildcard_outcome
+        explanation = next((o for o in outcomes.outcomes if o.result_code == code), None)
+        if explanation is None:
+            response.paths_unavailable_reason = f"rebdhuhn found no outcome {code} in the graph of {meta.ebd_code}."
+        else:
+            questions = {step.step_number: step.question for step in outcomes.steps}
+            routes, truncated, route_hints = _routes(explanation, questions, min(max(max_routes, 0), _MAX_ROUTES))
+            response.notes = explanation.notes
+            response.has_subsequent_steps = explanation.has_subsequent_steps
+            response.certain_steps = [
+                CertainStep(
+                    step_number=p.step_number,
+                    question=questions.get(p.step_number),
+                    answers=["ja" if a else "nein" for a in p.answers],
+                )
+                for p in explanation.certain_steps
+            ]
+            response.route_count = explanation.route_count
+            response.routes = routes
+            response.routes_truncated = truncated
+            response.hints += route_hints
+        response.hints += _wildcard_hints(outcomes, code)
+    if response.paths_unavailable_reason is not None:
+        response.hints.append(f"Routes are unavailable: {response.paths_unavailable_reason}")
+    if any(o.multi_step_instructions for o in occurrences):
+        response.hints.append(f"{_MULTI_STEP_HINT}: multi-step instructions apply, see multi_step_instructions.")
+    if any(_CONDITION_PATTERN.search(f"{o.question} {o.note or ''}") for o in occurrences):
+        response.hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
+    return response

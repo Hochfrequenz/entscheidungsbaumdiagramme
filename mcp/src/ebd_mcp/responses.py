@@ -116,3 +116,49 @@ class GetEbdResponse(_Model):
     sub_rows: list[StepSubRow] | None = None
     # full
     rows: list[EbdTableRow] | None = None
+
+
+class StepAnswer(_Model):
+    """A step on a route, with its question and the answer given there."""
+
+    step_number: str
+    question: str | None
+    answer: Literal["ja", "nein"] | None
+
+
+class CertainStep(_Model):
+    """A step that every route to the outcome passes, with the answers given there."""
+
+    step_number: str
+    question: str | None
+    answers: list[Literal["ja", "nein"]]
+
+
+class ResultCodeOccurrence(_Model):
+    """A sub-row of the EBD table that yields the result code."""
+
+    step_number: str
+    question: str
+    answer: Literal["ja", "nein"] | None
+    note: str | None
+    ebd_references: list[str]
+    multi_step_instructions: list[MultiStepInstruction] | None = None
+
+
+class ResultCodeResponse(_Model):
+    """Answer of get_result_code: where the code occurs and how the check gets there."""
+
+    format_version: str
+    ebd: EbdBrief
+    result_code: str
+    occurrences: list[ResultCodeOccurrence]
+    notes: list[str] = []
+    has_subsequent_steps: bool | None = None
+    certain_steps: list[CertainStep] = []
+    route_count: int | None = None
+    routes: list[list[StepAnswer]] = []
+    routes_truncated: bool = False
+    has_wildcard_outcome: bool | None = None
+    paths_unavailable_reason: str | None = None
+    hints: list[str] = []
+    source: Source
