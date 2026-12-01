@@ -6,3 +6,8 @@ test-results/
 static/ebd/
 static/companystylesheet/
 src/app.scss
+# Python MCP server (mcp/): data submodule, test fixtures (byte-exact copies), venv and tool caches
+mcp/data/
+mcp/tests/fixtures/
+mcp/.venv/
+mcp/.*_cache/

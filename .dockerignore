@@ -10,3 +10,5 @@ build
 .env
 .env.*
 !.env.example
+# Python MCP server: built separately from its own context (mcp/), keeps data submodule and venv out of the web image
+mcp
