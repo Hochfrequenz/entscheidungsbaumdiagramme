@@ -1,0 +1,117 @@
+"""Pydantic response models of the MCP tools (EBD models themselves come from rebdhuhn)."""
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+from rebdhuhn.models import EbdDocumentReleaseInformation, EbdTableRow, MultiStepInstruction
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Source(_Model):
+    """Provenance of a tool answer."""
+
+    format_version: str
+    ebd_code: str | None = None
+    step_numbers: list[str] = []
+    release_information: EbdDocumentReleaseInformation | None = None
+    link: str | None = None
+    data_commit: str | None = None
+    data_date: str | None = None
+
+
+class EbdBrief(_Model):
+    """Catalog entry of an EBD."""
+
+    ebd_code: str
+    ebd_name: str
+    chapter: str
+    section: str
+    role: str
+    step_count: int
+    has_table: bool
+
+
+class ToolError(_Model):
+    """Expected error; returned instead of raised so that the agent sees the hints."""
+
+    error: str
+    message: str
+    hints: list[str] = []
+    candidates: list[str] = []
+    format_version: str | None = None
+
+
+class FormatVersionEntry(_Model):
+    """A format version and its validity."""
+
+    format_version: str
+    valid_from: date
+    is_current: bool
+    is_latest: bool
+
+
+class FormatVersionsResponse(_Model):
+    """Answer of list_format_versions."""
+
+    format_version: str
+    format_versions: list[FormatVersionEntry]
+    hints: list[str] = []
+
+
+class EbdListResponse(_Model):
+    """Answer of list_ebds."""
+
+    format_version: str
+    total: int
+    truncated: bool
+    offset: int
+    limit: int
+    ebds: list[EbdBrief]
+    hints: list[str] = []
+    source: Source
+
+
+class PidResponse(_Model):
+    """Answer of find_ebds_by_pruefidentifikator."""
+
+    format_version: str
+    pruefidentifikator: str
+    ebds: list[EbdBrief]
+    hints: list[str] = []
+    source: Source
+
+
+class StepSubRow(_Model):
+    """One answer option of a step."""
+
+    answer: Literal["ja", "nein"] | None
+    subsequent_step_number: str | None
+    result_code: str | None
+    note: str | None
+    ebd_references: list[str]
+
+
+class GetEbdResponse(_Model):
+    """Answer of get_ebd; which fields are filled depends on the view."""
+
+    format_version: str
+    view: Literal["summary", "step", "full"]
+    ebd: EbdBrief
+    source: Source
+    hints: list[str] = []
+    # summary
+    remark: str | None = None
+    pruefidentifikatoren: list[str] | None = None
+    result_codes: list[str] | None = None
+    # summary, step (relevant ones) and full
+    multi_step_instructions: list[MultiStepInstruction] | None = None
+    # step
+    step_number: str | None = None
+    description: str | None = None
+    sub_rows: list[StepSubRow] | None = None
+    # full
+    rows: list[EbdTableRow] | None = None
