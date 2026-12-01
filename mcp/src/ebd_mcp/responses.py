@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SkipValidation
 from rebdhuhn.models import EbdDocumentReleaseInformation, EbdTableRow, MultiStepInstruction
 
 from ebd_mcp.search import Hit
@@ -98,11 +98,28 @@ class StepSubRow(_Model):
     ebd_references: list[str]
 
 
+class StepQuestion(_Model):
+    """A step of the EBD with its question, without branches or result codes (view=questions)."""
+
+    step_number: str
+    question: str
+    is_decision: bool
+    """True if the step has a Ja and a Nein answer, i.e. it can be used in assume."""
+
+
+class AssumedAnswerWithQuestion(_Model):
+    """An answer assumed by the caller for a decision step, with the question (get_ebd summary)."""
+
+    step_number: str
+    question: str
+    answer: Literal["ja", "nein"]
+
+
 class GetEbdResponse(_Model):
-    """Answer of get_ebd; which fields are filled depends on the view."""
+    """Answer of get_ebd; which fields are filled depends on the view (and on assume)."""
 
     format_version: str
-    view: Literal["summary", "step", "full"]
+    view: Literal["summary", "questions", "step", "full"]
     ebd: EbdBrief
     source: Source
     hints: list[str] = []
@@ -116,8 +133,19 @@ class GetEbdResponse(_Model):
     step_number: str | None = None
     description: str | None = None
     sub_rows: list[StepSubRow] | None = None
-    # full
-    rows: list[EbdTableRow] | None = None
+    # full (with assume: only the rows that remain)
+    rows: SkipValidation[list[EbdTableRow]] | None = None
+    """
+    Not re-validated: with assume, an assumed step keeps only the sub-row of the assumed answer, and rebdhuhn's
+    EbdTableRow validator rejects a single sub-row with a ja/nein answer (it expects both answers or one without).
+    """
+    # questions (with assume: only the reachable steps)
+    steps: list[StepQuestion] | None = None
+    # summary with assume
+    assumed_answers: list[AssumedAnswerWithQuestion] | None = None
+    removed_result_codes: list[str] | None = None
+    remaining_result_codes: list[str] | None = None
+    unreachable_step_count: int | None = None
 
 
 class StepAnswer(_Model):
@@ -173,17 +201,10 @@ class AssumedAnswer(_Model):
     answer: Literal["ja", "nein"]
 
 
-class UnreachableStep(_Model):
-    """A step that cannot be reached under the assumed answers (question: questions map)."""
-
-    step_number: str
-
-
 class ExplainOutcome(_Model):
-    """An outcome of the EBD under the assumed answers; no routes (see get_result_code)."""
+    """A requested result code under the assumed answers; no routes (see get_result_code)."""
 
-    key: str
-    result_code: str | None
+    result_code: str
     route_count: int | None
     reachable: bool
     certain_steps: list[CertainStep] = []
@@ -195,11 +216,12 @@ class ExplainResponse(_Model):
     format_version: str
     ebd: EbdBrief
     assumed_answers: list[AssumedAnswer]
-    unreachable_steps: list[UnreachableStep]
+    unreachable_steps: list[str]
+    """Numbers of the steps that cannot be reached under the assumed answers (questions: get_ebd view=questions)."""
     outcomes: list[ExplainOutcome]
     has_wildcard_outcome: bool | None = None
     questions: dict[str, str] = {}
-    """Question text per step number, for every step referenced in this answer (listed once, not per outcome)."""
+    """Question text per step number of the assumed steps and the certain steps (listed once, not per outcome)."""
     hints: list[str] = []
     source: Source
 

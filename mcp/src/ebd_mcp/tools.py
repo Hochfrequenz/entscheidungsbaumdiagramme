@@ -1,16 +1,18 @@
 """Tool functions of the EBD MCP server (plain functions; MCP registration happens elsewhere)."""
 
 import re
+from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from rebdhuhn.models import EbdTable, MultiStepInstruction
+from rebdhuhn.models import EbdTable, EbdTableRow, MultiStepInstruction
 from rebdhuhn.outcomes import EbdOutcomes, OutcomeExplanation
 
 from ebd_mcp.format_versions import UnknownFormatVersionError
-from ebd_mcp.outcomes import GraphUnavailableError, explain
+from ebd_mcp.outcomes import BusyError, GraphUnavailableError, explain, filter_table
 from ebd_mcp.responses import (
     AssumedAnswer,
+    AssumedAnswerWithQuestion,
     CertainStep,
     EbdBrief,
     EbdListResponse,
@@ -26,9 +28,9 @@ from ebd_mcp.responses import (
     SearchResponse,
     Source,
     StepAnswer,
+    StepQuestion,
     StepSubRow,
     ToolError,
-    UnreachableStep,
 )
 from ebd_mcp.search import tokenize
 from ebd_mcp.store import EbdStore, UnknownEbdError
@@ -41,6 +43,24 @@ _MAX_SNIPPETS = 3
 _MAX_QUERY_CHARS = 500
 _MAX_QUERY_WORDS = 20
 _MULTI_STEP_HINT = "The check does not stop at the first result here"
+_MAX_LIMIT = 100  # list_ebds / search_ebds
+_MAX_RESULT_CODES = 10  # explain_ebd_outcomes
+_AROUND_DASH_OR_SLASH = re.compile(r"\s*([-/])\s*")
+
+
+def _busy() -> ToolError:
+    return ToolError(
+        error="busy",
+        message="The server is busy computing other EBD analyses; no computation slot became free in time.",
+        hints=["retry later"],
+    )
+
+
+def _cap_limit(limit: int) -> tuple[int, list[str]]:
+    """The limit clamped to 0..100, and a hint if it was lowered."""
+    if limit > _MAX_LIMIT:
+        return _MAX_LIMIT, [f"limit {limit} was capped at the maximum of {_MAX_LIMIT}."]
+    return max(limit, 0), []
 
 
 def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> str | ToolError:
@@ -180,11 +200,11 @@ def list_ebds(
     fv = _resolve_fv(store, today, format_version)
     if isinstance(fv, ToolError):
         return fv
-    limit = max(limit, 0)
+    limit, limit_hints = _cap_limit(limit)
     offset = max(offset, 0)
     tables = _filter_tables(store.ebds(fv), chapter, role)
     page = tables[offset : offset + limit]
-    hints = _future_hints(store, today, fv)
+    hints = _future_hints(store, today, fv) + limit_hints
     if not store.ebds(fv):
         hints.append(f"No EBD data loaded for {fv}.")
     return EbdListResponse(
@@ -261,8 +281,108 @@ def _relevant_instructions(table: EbdTable, step: str) -> list[MultiStepInstruct
     return instructions or None
 
 
+@dataclass(frozen=True)
+class _WhatIf:
+    """get_ebd under assumed answers: the normalized assumptions, rebdhuhn's outcomes and the remaining rows."""
+
+    assume: dict[str, bool]
+    outcomes: EbdOutcomes
+    rows: list[EbdTableRow]
+
+    @property
+    def removed_codes(self) -> list[str]:
+        return sorted({o.result_code for o in self.outcomes.outcomes if o.result_code and o.route_count == 0})
+
+    @property
+    def remaining_codes(self) -> list[str]:
+        return sorted({o.result_code for o in self.outcomes.outcomes if o.result_code and o.route_count != 0})
+
+    def hint(self, step_count: int) -> str:
+        assumed = ", ".join(f"{a.step_number}={_ja_nein(a.answer)}" for a in self.outcomes.assumed_answers)
+        return (
+            f"Assumed {assumed}: {len(self.outcomes.unreachable_steps)} of {step_count} steps and "
+            f"{len(self.removed_codes)} result codes drop out (unreachable under these assumptions)."
+        )
+
+
+def _what_if(store: EbdStore, fv: str, table: EbdTable, assume: dict[str, bool]) -> _WhatIf | ToolError | None:
+    """The what-if data for get_ebd, None without (effective) assumptions, or the ToolError."""
+    if not assume:
+        return None
+    if not table.rows:
+        return _no_table(fv, table, "steps to assume")
+    normalized = _normalize_assume(fv, table, assume)
+    if isinstance(normalized, ToolError):
+        return normalized
+    if not normalized:
+        return None
+    outcomes = _explain_or_error(store, fv, table, normalized)
+    if isinstance(outcomes, ToolError):
+        return outcomes
+    return _WhatIf(normalized, outcomes, filter_table(table, outcomes, normalized))
+
+
+def _sorted_steps(steps: list[str]) -> list[str]:
+    return sorted(steps, key=lambda s: (_numeric(s), s))
+
+
+def _same_question_key(question: str) -> str:
+    """Questions that differ only in whitespace (also around '-' and '/') and case count as the same question."""
+    return _AROUND_DASH_OR_SLASH.sub(r"\1", " ".join(question.split())).casefold()
+
+
+def _same_question_hints(steps: list[StepQuestion], assumed: set[str]) -> list[str]:
+    """One hint per question asked at several decision steps, unless all of these steps are assumed already."""
+    groups: dict[str, list[str]] = {}
+    for step in steps:
+        if step.is_decision:
+            groups.setdefault(_same_question_key(step.question), []).append(step.step_number)
+    return [
+        f"Same question at steps {', '.join(numbers)} – set assume for all of them."  # noqa: RUF001
+        for numbers in groups.values()
+        if len(numbers) > 1 and not set(numbers) <= assumed
+    ]
+
+
+def _questions_view(
+    store: EbdStore, fv: str, table: EbdTable, what_if: _WhatIf | None, hints: list[str]
+) -> GetEbdResponse:
+    decisions = set(_decision_steps(table))
+    rows = table.rows if what_if is None else what_if.rows
+    steps = [
+        StepQuestion(
+            step_number=_step_key(r.step_number),
+            question=r.description,
+            is_decision=_step_key(r.step_number) in decisions,
+        )
+        for r in rows
+    ]
+    hints = hints + _same_question_hints(steps, set(what_if.assume) if what_if else set())
+    if what_if is None and steps:
+        hints.append(
+            "assume (decision step -> true/false) filters the tree (get_ebd) or the result codes "
+            "(explain_ebd_outcomes); only for fixed conditions, never for message-dependent checks."
+        )
+    if not table.rows:
+        hints.append("This EBD has no decision table, see remark.")
+    return GetEbdResponse(
+        format_version=fv,
+        view="questions",
+        ebd=_brief(table),
+        source=_source(store, fv, table, _sorted_steps(list(what_if.assume)) if what_if else ()),
+        hints=hints,
+        remark=table.metadata.remark,
+        steps=steps,
+    )
+
+
 def _step_view(
-    store: EbdStore, fv: str, table: EbdTable, step_number: str | int | None, hints: list[str]
+    store: EbdStore,
+    fv: str,
+    table: EbdTable,
+    step_number: str | int | None,
+    hints: list[str],
+    what_if: _WhatIf | None = None,
 ) -> GetEbdResponse | ToolError:
     if step_number is None or _step_key(step_number) == "":
         return ToolError(
@@ -282,6 +402,18 @@ def _step_view(
             candidates=[_step_key(r.step_number) for r in table.rows],
             format_version=fv,
         )
+    if what_if is not None:
+        remaining = next((r for r in what_if.rows if _step_key(r.step_number) == wanted), None)
+        if remaining is None:
+            return ToolError(
+                error="step_unreachable",
+                message=f"Step {wanted} of {table.metadata.ebd_code} ({fv}) cannot be reached under the assumed "
+                "answers.",
+                hints=[what_if.hint(len(table.rows)), "candidates lists the steps reachable under these assumptions."],
+                candidates=[_step_key(r.step_number) for r in what_if.rows],
+                format_version=fv,
+            )
+        row = remaining
     sub_rows = [
         StepSubRow(
             answer=_ja_nein(s.check_result.result),
@@ -314,43 +446,65 @@ def get_ebd(
     today: date,
     ebd_code: str,
     format_version: str | None = None,
-    view: Literal["summary", "step", "full"] = "summary",
+    view: Literal["summary", "questions", "step", "full"] = "summary",
     step_number: str | int | None = None,
+    assume: dict[str, bool] | None = None,
 ) -> GetEbdResponse | ToolError:
-    """An EBD as compact summary, as a single step, or in full."""
-    fv = _resolve_fv(store, today, format_version)
-    if isinstance(fv, ToolError):
-        return fv
-    table = _get_table(store, fv, ebd_code)
-    if isinstance(table, ToolError):
-        return table
+    """
+    An EBD as compact summary, as list of its questions, as a single step, or in full; with `assume` (decision step ->
+    answer) every view shows only what remains reachable under these answers.
+    """
+    found = _lookup(store, today, ebd_code, format_version)
+    if isinstance(found, ToolError):
+        return found
+    fv, table = found
+    what_if = _what_if(store, fv, table, assume or {})
+    if isinstance(what_if, ToolError):
+        return what_if
     meta = table.metadata
     hints = _future_hints(store, today, fv)
+    if what_if is not None:
+        hints.append(what_if.hint(len(table.rows)))
+    assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
     brief = _brief(table)
+    if view == "questions":
+        return _questions_view(store, fv, table, what_if, hints)
     if view == "full":
         return GetEbdResponse(
             format_version=fv,
             view=view,
             ebd=brief,
-            source=_source(store, fv, table),
+            source=_source(store, fv, table, assumed_steps),
             hints=hints,
             remark=meta.remark,
             multi_step_instructions=table.multi_step_instructions,
-            rows=table.rows,
+            rows=table.rows if what_if is None else what_if.rows,
         )
     if view == "step":
-        return _step_view(store, fv, table, step_number, hints)
-    return GetEbdResponse(
+        return _step_view(store, fv, table, step_number, hints, what_if)
+    response = GetEbdResponse(
         format_version=fv,
         view="summary",
         ebd=brief,
-        source=_source(store, fv, table),
+        source=_source(store, fv, table, assumed_steps),
         hints=hints + _summary_hints(table),
         remark=meta.remark,
         pruefidentifikatoren=[str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []],
         result_codes=_result_codes(table),
         multi_step_instructions=table.multi_step_instructions,
     )
+    if what_if is not None:
+        questions = _questions(what_if.outcomes, set(what_if.assume))
+        response.assumed_answers = [
+            AssumedAnswerWithQuestion(
+                step_number=a.step_number, question=questions[a.step_number], answer="ja" if a.answer else "nein"
+            )
+            for a in what_if.outcomes.assumed_answers
+        ]
+        response.removed_result_codes = what_if.removed_codes
+        response.remaining_result_codes = what_if.remaining_codes
+        response.unreachable_step_count = len(what_if.outcomes.unreachable_steps)
+    return response
 
 
 def _occurrences(table: EbdTable, code: str) -> list[ResultCodeOccurrence]:
@@ -431,13 +585,7 @@ def get_result_code(
         return table
     meta = table.metadata
     if not table.rows:
-        remark = f" Remark: {meta.remark}" if meta.remark else ""
-        return ToolError(
-            error="no_table",
-            message=f"{meta.ebd_code} ({fv}) has no decision table and therefore no result codes.{remark}",
-            hints=["Use get_ebd to see the EBD and its remark."],
-            format_version=fv,
-        )
+        return _no_table(fv, table, "result codes")
     code = result_code.strip().upper()
     occurrences = _occurrences(table, code)
     if not occurrences:
@@ -458,6 +606,8 @@ def get_result_code(
     )
     try:
         outcomes = explain(store, fv, meta.ebd_code)
+    except BusyError:
+        return _busy()
     except GraphUnavailableError as exc:
         response.paths_unavailable_reason = exc.reason
     else:
@@ -522,25 +672,40 @@ def _normalize_assume(fv: str, table: EbdTable, assume: dict[str, bool] | None) 
     return normalized
 
 
-def _resolve_table(
-    store: EbdStore, today: date, ebd_code: str, format_version: str | None, what: str
+def _no_table(fv: str, table: EbdTable, what: str) -> ToolError:
+    meta = table.metadata
+    remark = f" Remark: {meta.remark}" if meta.remark else ""
+    return ToolError(
+        error="no_table",
+        message=f"{meta.ebd_code} ({fv}) has no decision table and therefore no {what}.{remark}",
+        hints=["Use get_ebd to see the EBD and its remark."],
+        format_version=fv,
+    )
+
+
+def _lookup(
+    store: EbdStore, today: date, ebd_code: str, format_version: str | None
 ) -> tuple[str, EbdTable] | ToolError:
-    """Format version and table with rows, or the ToolError (unknown version/EBD, no table)."""
+    """Format version and table, or the ToolError (unknown version or EBD)."""
     fv = _resolve_fv(store, today, format_version)
     if isinstance(fv, ToolError):
         return fv
     table = _get_table(store, fv, ebd_code)
     if isinstance(table, ToolError):
         return table
-    meta = table.metadata
+    return fv, table
+
+
+def _resolve_table(
+    store: EbdStore, today: date, ebd_code: str, format_version: str | None, what: str
+) -> tuple[str, EbdTable] | ToolError:
+    """Format version and table with rows, or the ToolError (unknown version/EBD, no table)."""
+    found = _lookup(store, today, ebd_code, format_version)
+    if isinstance(found, ToolError):
+        return found
+    fv, table = found
     if not table.rows:
-        remark = f" Remark: {meta.remark}" if meta.remark else ""
-        return ToolError(
-            error="no_table",
-            message=f"{meta.ebd_code} ({fv}) has no decision table and therefore no {what}.{remark}",
-            hints=["Use get_ebd to see the EBD and its remark."],
-            format_version=fv,
-        )
+        return _no_table(fv, table, what)
     return fv, table
 
 
@@ -548,6 +713,8 @@ def _explain_or_error(store: EbdStore, fv: str, table: EbdTable, assume: dict[st
     code = table.metadata.ebd_code
     try:
         return explain(store, fv, code, assume=assume or None)
+    except BusyError:
+        return _busy()
     except GraphUnavailableError as exc:
         return ToolError(
             error="graph_unavailable",
@@ -561,50 +728,75 @@ def _explain_or_error(store: EbdStore, fv: str, table: EbdTable, assume: dict[st
 
 def _explain_outcome(outcome: OutcomeExplanation) -> ExplainOutcome:
     return ExplainOutcome(
-        key=outcome.key,
-        result_code=outcome.result_code,
+        result_code=str(outcome.result_code),
         route_count=outcome.route_count,
         reachable=outcome.route_count != 0,
         certain_steps=_certain_steps(outcome),
     )
 
 
+def _check_result_codes(fv: str, table: EbdTable, result_codes: list[str] | None) -> list[str] | ToolError:
+    """The requested codes (normalized, deduplicated), or missing_result_codes / too_many_result_codes."""
+    wanted = list(dict.fromkeys(c.strip().upper() for c in result_codes or [] if c.strip()))
+    if not wanted:
+        return ToolError(
+            error="missing_result_codes",
+            message="explain_ebd_outcomes requires result_codes (1 to 10 result codes, e.g. ['A04']).",
+            hints=[
+                "All result codes of the EBD: get_ebd (view='summary'), with assume it shows which codes remain.",
+                "The questions to derive assume from: get_ebd (view='questions').",
+                "All routes to one result code: get_result_code.",
+            ],
+            candidates=_result_codes(table),
+            format_version=fv,
+        )
+    if len(wanted) > _MAX_RESULT_CODES:
+        return ToolError(
+            error="too_many_result_codes",
+            message=f"{len(wanted)} result codes requested; at most {_MAX_RESULT_CODES} are allowed per call.",
+            hints=["Split the codes into several calls, or use get_ebd with assume for an overview of all codes."],
+            format_version=fv,
+        )
+    return wanted
+
+
 def explain_ebd_outcomes(
     store: EbdStore,
     today: date,
     ebd_code: str,
+    result_codes: list[str],
     assume: dict[str, bool] | None = None,
     format_version: str | None = None,
-    result_codes: list[str] | None = None,
 ) -> ExplainResponse | ToolError:
-    """What-if: which outcomes of an EBD remain reachable if the answers of some decision steps are assumed."""
+    """What-if for given result codes: are they still reachable if the answers of some decision steps are assumed?"""
     resolved = _resolve_table(store, today, ebd_code, format_version, "outcomes")
     if isinstance(resolved, ToolError):
         return resolved
     fv, table = resolved
+    wanted = _check_result_codes(fv, table, result_codes)
+    if isinstance(wanted, ToolError):
+        return wanted
     normalized = _normalize_assume(fv, table, assume)
     if isinstance(normalized, ToolError):
         return normalized
     outcomes = _explain_or_error(store, fv, table, normalized)
     if isinstance(outcomes, ToolError):
         return outcomes
-    selected = list(outcomes.outcomes)
-    ignored: list[str] = []
-    if result_codes:
-        wanted = {c.strip().upper() for c in result_codes}
-        present = {o.result_code.upper() for o in outcomes.outcomes if o.result_code}
-        selected = [o for o in selected if o.result_code is not None and o.result_code.upper() in wanted]
-        ignored = sorted(wanted - present)
-        if not selected:
-            return ToolError(
-                error="unknown_result_code",
-                message=f"None of {', '.join(sorted(wanted))} occurs in {table.metadata.ebd_code} ({fv}).",
-                hints=["candidates lists all result codes of this EBD."],
-                candidates=_result_codes(table),
-                format_version=fv,
-            )
+    present = {o.result_code.upper() for o in outcomes.outcomes if o.result_code}
+    selected = [o for o in outcomes.outcomes if o.result_code is not None and o.result_code.upper() in wanted]
+    ignored = [c for c in wanted if c not in present]
+    if not selected:
+        return ToolError(
+            error="unknown_result_code",
+            message=f"None of {', '.join(wanted)} occurs in {table.metadata.ebd_code} ({fv}).",
+            hints=["candidates lists all result codes of this EBD."],
+            candidates=_result_codes(table),
+            format_version=fv,
+        )
     hints = _future_hints(store, today, fv)
     hints.append("Routes to an outcome (full paths): get_result_code.")
+    if outcomes.unreachable_steps:
+        hints.append("Questions of the unreachable steps: get_ebd (view='questions'), the tree under assume: get_ebd.")
     if any(o.route_count is None for o in selected):
         hints.append("route_count null: routes can loop (e.g. repeated checks); such outcomes count as reachable.")
     if outcomes.has_wildcard_outcome:
@@ -615,11 +807,9 @@ def explain_ebd_outcomes(
     if ignored:
         hints.append(f"Not in this EBD (ignored): {', '.join(ignored)}.")
     explained = [_explain_outcome(o) for o in selected]
-    referenced = (
-        {a.step_number for a in outcomes.assumed_answers}
-        | set(outcomes.unreachable_steps)
-        | {c.step_number for o in explained for c in o.certain_steps}
-    )
+    referenced = {a.step_number for a in outcomes.assumed_answers} | {
+        c.step_number for o in explained for c in o.certain_steps
+    }
     return ExplainResponse(
         format_version=fv,
         ebd=_brief(table),
@@ -627,7 +817,7 @@ def explain_ebd_outcomes(
             AssumedAnswer(step_number=a.step_number, answer="ja" if a.answer else "nein")
             for a in outcomes.assumed_answers
         ],
-        unreachable_steps=[UnreachableStep(step_number=s) for s in outcomes.unreachable_steps],
+        unreachable_steps=list(outcomes.unreachable_steps),
         outcomes=explained,
         has_wildcard_outcome=outcomes.has_wildcard_outcome,
         questions=_questions(outcomes, referenced),
@@ -667,7 +857,7 @@ def search_ebds(
             hints=["Pass one or more words, e.g. 'Anmeldung ablehnbar'. Use list_ebds to browse without a query."],
             format_version=fv,
         )
-    limit = max(limit, 0)
+    limit, limit_hints = _cap_limit(limit)
     tables = _filter_tables(store.ebds(fv), chapter, role)
     by_code = {t.metadata.ebd_code: t for t in tables}
     matches = store.search_index(fv).search_grouped(query, set(by_code))
@@ -675,7 +865,7 @@ def search_ebds(
         SearchHit(brief=_brief(by_code[m.ebd_code]), score=m.score, snippets=m.hits[:_MAX_SNIPPETS])
         for m in matches[:limit]
     ]
-    hints = _future_hints(store, today, fv)
+    hints = _future_hints(store, today, fv) + limit_hints
     if not matches:
         hints.append(
             "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "

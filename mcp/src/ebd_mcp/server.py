@@ -74,8 +74,10 @@ _READ_ONLY = ToolAnnotations(read_only_hint=True)  # serialized as readOnlyHint
 _INSTRUCTIONS = (
     "Entscheidungsbaumdiagramme (EBD) des BDEW, maschinenlesbar, nur lesend. "
     "Einstieg: Prüfidentifikator bekannt → find_ebds_by_pruefidentifikator; sonst search_ebds oder list_ebds. "
-    "Konkreter Ergebnis-Code (z.B. A04) → get_result_code; Überblick → get_ebd (view=summary); "
-    "Was-wäre-wenn → explain_ebd_outcomes. "
+    "Rollen: get_ebd = der Baum (view=summary Überblick, view=questions Prüffragen als Einstieg für Annahmen, "
+    "mit assume gefiltert); explain_ebd_outcomes = gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes "
+    "(result_codes Pflicht); get_result_code = alle Wege zu einem Code (z.B. A04). "
+    "Annahmen (assume) nur für feststehende Rahmenbedingungen, nie für nachrichtenabhängige Prüfungen. "
     "Ohne format_version gilt die heute (Europe/Berlin) gültige FV ('current'), nicht die neueste; "
     "jede Antwort nennt die verwendete FV und die Quelle."
 )
@@ -86,6 +88,16 @@ _FV_RULE = (
     " die Antwort nennt die verwendete FV."
 )
 _CONDITION_HINT = " Bedingungen in eckigen Klammern wie [931] → ahbicht-functions MCP."
+# the assume rule, word for word the same in every assume parameter (get_ebd, explain_ebd_outcomes)
+_ASSUME_DESCRIPTION = (
+    "Angenommene Antworten je Entscheidungsschritt: Schrittnummer → true (Ja) / false (Nein). Nur feststehende "
+    "Rahmenbedingungen aus dem fachlichen Kontext annehmen (Art der Marktlokation, Rolle, Anlagentyp), nie "
+    "nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares beim Nutzer erfragen. "
+    'Beispiel E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = Nein) '
+    "→ Schritte 15-70 entfallen. Gleiche Prüffrage an mehreren Schritten (Hinweis in view=questions) → für alle "
+    "diese Schritte annehmen."
+)
+AssumeParam = Annotated[dict[str, bool] | None, Field(description=_ASSUME_DESCRIPTION)]
 
 FormatVersionParam = Annotated[
     str | None,
@@ -101,7 +113,7 @@ ChapterParam = Annotated[
     str | None, Field(description="Filter Kapitel (Teilstring, ohne Groß-/Kleinschreibung), z.B. 'GPKE'.")
 ]
 RoleParam = Annotated[str | None, Field(description="Filter Rolle (exakt, ohne Groß-/Kleinschreibung), z.B. 'NB'.")]
-LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20).")]
+LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20, max. 100).")]
 
 
 def _server_version() -> str:
@@ -255,47 +267,58 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="get_ebd",
         annotations=_READ_ONLY,
         description=(
-            "Ein EBD abrufen. view=summary (Default): Metadaten, PIDs, Bemerkung, Schrittanzahl, alle "
-            "Ergebnis-Codes, Mehrschritt-Anweisungen; view=step: ein Schritt per step_number; "
-            "view=full nur auf ausdrücklichen Wunsch – groß." + _CONDITION_HINT + _FV_RULE  # noqa: RUF001
+            "Der EBD-Baum, optional gefiltert durch angenommene Antworten (assume). view=summary (Default): "
+            "Metadaten, PIDs, Bemerkung, Schrittanzahl, alle Ergebnis-Codes, Mehrschritt-Anweisungen; "
+            "view=questions: alle Prüffragen (Schrittnummer, Frage, is_decision) ohne Zweige und Codes - empfohlener "
+            "Einstieg, um Annahmen zu finden; view=step: ein Schritt per step_number; view=full nur auf "
+            "ausdrücklichen Wunsch - groß. Mit assume zeigt jede view nur, was unter den Annahmen erreichbar bleibt; "
+            "summary nennt dann removed_result_codes/remaining_result_codes. Beispiel Einspeiser: get_ebd(ebd_code="
+            '"E_0622", assume={"10": false}). Gezielte Frage zu bestimmten Codes → explain_ebd_outcomes; alle Wege '
+            "zu einem Code → get_result_code." + _CONDITION_HINT + _FV_RULE
         ),
     )
     def get_ebd(
         ebd_code: EbdCodeParam,
         format_version: FormatVersionParam = None,
         view: Annotated[
-            Literal["summary", "step", "full"],
-            Field(description="summary (Default), step (braucht step_number) oder full (nur auf Wunsch, groß)."),
+            Literal["summary", "questions", "step", "full"],
+            Field(
+                description="summary (Default), questions (Prüffragen, Einstieg für assume), step (braucht "
+                "step_number) oder full (nur auf Wunsch, groß)."
+            ),
         ] = "summary",
         step_number: Annotated[str | int | None, Field(description="Schrittnummer für view=step, z.B. '50'.")] = None,
+        assume: AssumeParam = None,
     ) -> GetEbdResponse | ToolError:
-        return _mcp_result(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number))
+        return _mcp_result(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
 
     @mcp.tool(
         name="explain_ebd_outcomes",
         annotations=_READ_ONLY,
         description=(
-            "Was-wäre-wenn: welche Ergebnis-Codes bleiben erreichbar, wenn Antworten einzelner Prüfschritte "
-            'feststehen? Beispiel: explain_ebd_outcomes(ebd_code=..., assume={"17": false}) beantwortet '
-            "'Wenn ich bei Frage 17 immer Nein antworte – betrifft mich Code A05 überhaupt?'. Antwort: "  # noqa: RUF001
-            "assumed_answers, unreachable_steps, je Code route_count (0 = unerreichbar) und certain_steps; "
-            "Prüffragen einmal in questions (Schrittnummer → Frage); vollständige Pfade liefert get_result_code."
+            "Gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes (result_codes Pflicht, 1-10): bleiben sie "
+            "erreichbar, wenn die Antworten einzelner Entscheidungsschritte feststehen (assume)? Beispiel "
+            'Einspeiser: explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false}) → A04 '
+            "unerreichbar. Antwort je Code: reachable, route_count (0 = unerreichbar), certain_steps; dazu "
+            "assumed_answers, unreachable_steps (nur Nummern), Prüffragen einmal in questions (Schrittnummer → "
+            "Frage). Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
             + _FV_RULE
         ),
     )
     def explain_ebd_outcomes(
         ebd_code: EbdCodeParam,
-        assume: Annotated[
-            dict[str, bool] | None,
-            Field(description='Angenommene Antworten je Schrittnummer, true = Ja, false = Nein, z.B. {"17": false}.'),
-        ] = None,
-        format_version: FormatVersionParam = None,
         result_codes: Annotated[
-            list[str] | None, Field(description="Nur diese Ergebnis-Codes auswerten, z.B. ['A05'].")
-        ] = None,
+            list[str],
+            Field(
+                description="Pflicht: 1 bis 10 Ergebnis-Codes, z.B. ['A04']. Alle Codes eines EBD: get_ebd "
+                "(view=summary)."
+            ),
+        ],
+        assume: AssumeParam = None,
+        format_version: FormatVersionParam = None,
     ) -> ExplainResponse | ToolError:
         return _mcp_result(
-            tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, assume, format_version, result_codes)
+            tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, result_codes, assume, format_version)
         )
 
     @mcp.custom_route("/healthz", methods=["GET"])

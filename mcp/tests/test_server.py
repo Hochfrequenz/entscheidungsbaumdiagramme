@@ -120,7 +120,24 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
     for name in ("get_ebd", "get_result_code", "search_ebds"):
         assert "ahbicht-functions" in (tools[name].description or ""), name
     assert "get_ahb" in (tools["find_ebds_by_pruefidentifikator"].description or "")
-    assert '{"17": false}' in (tools["explain_ebd_outcomes"].description or "")
+    assert '"10": false' in (tools["explain_ebd_outcomes"].description or "")
+    assert "view=questions" in (tools["get_ebd"].description or "")
+
+
+def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    texts = [
+        tools[name].parameters["properties"]["assume"]["description"] for name in ("get_ebd", "explain_ebd_outcomes")
+    ]
+    assert texts[0] == texts[1]
+    for fragment in ("feststehende", "Art der Marktlokation", "nie", "Fristen", "beim Nutzer erfragen"):
+        assert fragment in texts[0], fragment
+    assert '{"10": false}' in texts[0]  # feeder example E_0622
+
+
+def test_result_codes_are_required(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    assert "result_codes" in tools["explain_ebd_outcomes"].parameters["required"]
 
 
 def test_parameters_have_descriptions(mcp_no_auth: FastMCP) -> None:
@@ -170,9 +187,15 @@ def test_get_result_code_via_client(mcp_no_auth: FastMCP) -> None:
         ),
         pytest.param(
             "explain_ebd_outcomes",
-            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"10": False}},
+            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"10": False}, "result_codes": ["A04"]},
             "assumed_answers",
             id="explain_ebd_outcomes",
+        ),
+        pytest.param(
+            "get_ebd",
+            {"ebd_code": "E_0622", "format_version": "FV2610", "view": "questions", "assume": {"10": False}},
+            "Same question at steps",
+            id="get_ebd_questions_assume",
         ),
     ],
 )
@@ -223,9 +246,27 @@ def test_tool_error_raises_in_default_client_with_message(mcp_no_auth: FastMCP) 
         pytest.param("get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}, "unknown_ebd", id="get_ebd"),
         pytest.param(
             "explain_ebd_outcomes",
-            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"999": True}},
+            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"999": True}, "result_codes": ["A04"]},
             "invalid_assume",
             id="explain_ebd_outcomes",
+        ),
+        pytest.param(
+            "explain_ebd_outcomes",
+            {"ebd_code": "E_0622", "format_version": "FV2610", "result_codes": []},
+            "missing_result_codes",
+            id="explain_ebd_outcomes_missing_codes",
+        ),
+        pytest.param(
+            "get_ebd",
+            {
+                "ebd_code": "E_0622",
+                "format_version": "FV2610",
+                "view": "step",
+                "step_number": "50",
+                "assume": {"10": False},
+            },
+            "step_unreachable",
+            id="get_ebd_step_unreachable",
         ),
     ],
 )

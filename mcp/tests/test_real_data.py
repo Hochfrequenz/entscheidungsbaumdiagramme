@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from ebd_mcp.outcomes import GraphUnavailableError, explain
-from ebd_mcp.responses import ExplainResponse, ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
 from ebd_mcp.store import EbdStore
-from ebd_mcp.tools import explain_ebd_outcomes, get_result_code, search_ebds
+from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
 
 _TODAY = date(2026, 12, 1)
 _FV = "FV2610"
@@ -93,17 +93,45 @@ def test_get_result_code_is_small_compared_to_the_ebd_file(
     assert largest < 0.2 * size
 
 
-@pytest.mark.parametrize("ebd_code", ["E_0406", "E_0407"])
-def test_explain_ebd_outcomes_is_small_compared_to_the_ebd_file(
-    real_store: EbdStore, real_data_dir: Path, ebd_code: str
-) -> None:
-    """
-    Question texts are listed once (questions map), not per outcome. Before, the answer was 3.4x the table.
+def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
+    """Step 405 says 'Nicht-EEG-/- KWKG', 605/805 'Nicht-EEG-/-KWKG': grouped as one question."""
+    resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    assert "Same question at steps 405, 605, 805 – set assume for all of them." in resp.hints  # noqa: RUF001
 
-    The bound is the table size, not a fraction: E_0406/E_0407 have ~130 outcomes with ~25 certain steps each, and
-    those step/answer pairs alone are ~160 KB. A tighter bound needs a more compact certain_steps shape.
-    """
-    size = (real_data_dir / _FV / f"{ebd_code}.json").stat().st_size
-    result = explain_ebd_outcomes(real_store, _TODAY, ebd_code, format_version=_FV)
+
+def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
+    """The example of the tool descriptions: a feeder (step 10 = Nein), additionally an EEG plant (405/605/805)."""
+    feeder = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False})
+    assert isinstance(feeder, GetEbdResponse)
+    assert feeder.remaining_result_codes == [
+        "A21", "A24", "A25", "A27", "A28", "A29", "A30", "A31", "A32", "A34", "A35", "A44", "A45"
+    ]  # fmt: skip
+    assert feeder.removed_result_codes == ["A02", "A04", "A05", "A06", "A07", "A08", "A09", "A37", "A46", "A47"]
+    eeg = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False, "405": False, "605": False, "805": False})
+    assert isinstance(eeg, GetEbdResponse)
+    assert eeg.remaining_result_codes is not None
+    assert set(feeder.remaining_result_codes) - set(eeg.remaining_result_codes) == {"A30", "A34", "A35"}
+
+
+def _largest_code(real_store: EbdStore, ebd_code: str) -> str:
+    """The result code with the largest explain answer (most certain steps)."""
+    outcomes = explain(real_store, _FV, ebd_code)
+    coded = [o for o in outcomes.outcomes if o.result_code]
+    return str(max(coded, key=lambda o: len(o.certain_steps)).result_code)
+
+
+def test_explain_one_code_is_small_on_real_data(real_store: EbdStore, real_data_dir: Path) -> None:
+    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
+    result = explain_ebd_outcomes(
+        real_store, _TODAY, "E_0406", [_largest_code(real_store, "E_0406")], format_version=_FV
+    )
     assert isinstance(result, ExplainResponse)
-    assert len(result.model_dump_json().encode("utf-8")) < size
+    assert len(result.model_dump_json().encode("utf-8")) < 0.1 * size
+
+
+def test_questions_view_is_small_on_real_data(real_store: EbdStore, real_data_dir: Path) -> None:
+    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
+    result = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
+    assert isinstance(result, GetEbdResponse)
+    assert len(result.model_dump_json().encode("utf-8")) < 0.5 * size
