@@ -31,6 +31,9 @@ Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren 
 Beispiel E_0622 (FV2610), Anmeldung durch einen Einspeiser: `get_ebd(ebd_code="E_0622", assume={"10": false})` (Schritt 10 „verbrauchende oder ruhende Marktlokation?“ = Nein) lässt die Schritte 15-70 entfallen; erreichbar bleiben A21, A24, A25, A27-A32, A34, A35, A44, A45, es entfallen A02, A04-A09, A37, A46, A47.
 Ist es zusätzlich eine EEG-Anlage, kommen `"405": false, "605": false, "805": false` hinzu (gleiche Prüffrage „Nicht-EEG-/-KWKG-Marktlokation?“), dann entfallen auch A30, A34 und A35.
 `explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false})` beantwortet gezielt: A04 ist für den Einspeiser unerreichbar.
+In `view=full` behalten angenommene Schritte beide Zeilen (gültige rebdhuhn-Zeilen); ein Hinweis nennt je angenommenem Schritt die nicht genommene Zeile, `view=step` markiert sie mit `excluded_by_assumption`.
+
+Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
 Bedingungen in eckigen Klammern (z. B. `[931]`) werden nicht aufgelöst; dafür gibt es den ahbicht-functions MCP.
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.

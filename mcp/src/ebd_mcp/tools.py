@@ -46,6 +46,7 @@ _MULTI_STEP_HINT = "The check does not stop at the first result here"
 _MAX_LIMIT = 100  # list_ebds / search_ebds
 _MAX_RESULT_CODES = 10  # explain_ebd_outcomes
 _AROUND_DASH_OR_SLASH = re.compile(r"\s*([-/])\s*")
+_SAME_QUESTION_SUFFIX = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
 def _busy() -> ToolError:
@@ -304,6 +305,25 @@ class _WhatIf:
             f"{len(self.removed_codes)} result codes drop out (unreachable under these assumptions)."
         )
 
+    def excluded(self, step: str, answer: bool | None) -> bool:
+        """True for a sub-row of an assumed step whose answer is not the assumed one."""
+        assumed = self.assume.get(step)
+        return assumed is not None and answer is not None and answer is not assumed
+
+    def excluded_sub_row_hints(self) -> list[str]:
+        """One hint per assumed step: its other sub-row stays in the rows but is not taken."""
+        return [
+            f"Step {a.step_number} is assumed '{_ja_nein(a.answer)}'; its '{_ja_nein(not a.answer)}' sub-row is "
+            "kept for completeness but not taken under the assumptions (its targets may be removed)."
+            for a in self.outcomes.assumed_answers
+        ]
+
+    def instructions(self, table: EbdTable) -> list[MultiStepInstruction] | None:
+        """The multi-step instructions whose first affected step is still reachable."""
+        reachable = {_step_key(r.step_number) for r in self.rows}
+        kept = [m for m in table.multi_step_instructions or [] if _step_key(m.first_step_number_affected) in reachable]
+        return kept or None
+
 
 def _what_if(store: EbdStore, fv: str, table: EbdTable, assume: dict[str, bool]) -> _WhatIf | ToolError | None:
     """The what-if data for get_ebd, None without (effective) assumptions, or the ToolError."""
@@ -319,7 +339,7 @@ def _what_if(store: EbdStore, fv: str, table: EbdTable, assume: dict[str, bool])
     outcomes = _explain_or_error(store, fv, table, normalized)
     if isinstance(outcomes, ToolError):
         return outcomes
-    return _WhatIf(normalized, outcomes, filter_table(table, outcomes, normalized))
+    return _WhatIf(normalized, outcomes, filter_table(table, outcomes))
 
 
 def _sorted_steps(steps: list[str]) -> list[str]:
@@ -338,7 +358,7 @@ def _same_question_hints(steps: list[StepQuestion], assumed: set[str]) -> list[s
         if step.is_decision:
             groups.setdefault(_same_question_key(step.question), []).append(step.step_number)
     return [
-        f"Same question at steps {', '.join(numbers)} – set assume for all of them."  # noqa: RUF001
+        f"Same question at steps {', '.join(numbers)}{_SAME_QUESTION_SUFFIX}"
         for numbers in groups.values()
         if len(numbers) > 1 and not set(numbers) <= assumed
     ]
@@ -425,6 +445,7 @@ def _step_view(
             result_code=None if s.result_code is None else str(s.result_code),
             note=s.note,
             ebd_references=[str(c) for c in s.ebd_references],
+            excluded_by_assumption=what_if is not None and what_if.excluded(wanted, s.check_result.result),
         )
         for s in row.sub_rows
     ]
@@ -475,9 +496,9 @@ def get_ebd(
             view=view,
             ebd=brief,
             source=_source(store, fv, table, assumed_steps),
-            hints=hints,
+            hints=hints if what_if is None else hints + what_if.excluded_sub_row_hints(),
             remark=meta.remark,
-            multi_step_instructions=table.multi_step_instructions,
+            multi_step_instructions=table.multi_step_instructions if what_if is None else what_if.instructions(table),
             rows=table.rows if what_if is None else what_if.rows,
         )
     if view == "step":

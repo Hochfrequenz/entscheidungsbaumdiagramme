@@ -180,6 +180,7 @@ _BRANCH_10_YES = {"15", "16", "18", "19", "20", "22", "25", "26", "27", "28", "3
 _FEEDER_CODES = {"A21", "A24", "A25", "A27", "A28", "A29", "A30", "A31", "A32", "A34", "A35", "A44", "A45"}
 _FEEDER = {"10": False}
 _EEG_FEEDER = {"10": False, "405": False, "605": False, "805": False}
+_SAME_QUESTION = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
 def _get(store: EbdStore, **kwargs: Any) -> GetEbdResponse:
@@ -206,8 +207,8 @@ def test_get_ebd_questions(store: EbdStore) -> None:
 def test_get_ebd_questions_same_question_hint(store: EbdStore) -> None:
     """405 says 'Nicht-EEG-/- KWKG', 605/805 'Nicht-EEG-/-KWKG': still the same question."""
     hints = _get(store, view="questions").hints
-    assert "Same question at steps 405, 605, 805 – set assume for all of them." in hints  # noqa: RUF001
-    assert "Same question at steps 406, 610, 806 – set assume for all of them." in hints  # noqa: RUF001
+    assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in hints
+    assert f"Same question at steps 406, 610, 806{_SAME_QUESTION}" in hints
 
 
 def test_get_ebd_questions_with_assume(store: EbdStore) -> None:
@@ -228,11 +229,54 @@ def test_get_ebd_full_with_assume(store: EbdStore) -> None:
     steps = {str(r.step_number) for r in resp.rows}
     assert not steps & _BRANCH_10_YES
     row10 = next(r for r in resp.rows if str(r.step_number) == "10")
-    assert [(s.check_result.result, s.check_result.subsequent_step_number) for s in row10.sub_rows] == [(False, "220")]
-    codes = {str(s.result_code) for r in resp.rows for s in r.sub_rows if s.result_code is not None}
+    # the assumed step keeps both sub-rows (valid rebdhuhn row); a hint names the one that is not taken
+    assert [(s.check_result.result, s.check_result.subsequent_step_number) for s in row10.sub_rows] == [
+        (True, "15"),
+        (False, "220"),
+    ]
+    assert any(h.startswith("Step 10 is assumed 'nein'; its 'ja' sub-row") for h in resp.hints)
+    codes = {
+        str(s.result_code)
+        for r in resp.rows
+        for s in r.sub_rows
+        if s.result_code is not None and not _excluded(r.step_number, s.check_result.result, _FEEDER)
+    }
     assert codes <= _FEEDER_CODES
     assert any("10=nein" in h for h in resp.hints)
     assert len(store.get("FV2610", "E_0622").rows) == 38  # the store is untouched
+
+
+def _excluded(step: object, answer: bool | None, assume: dict[str, bool]) -> bool:
+    assumed = assume.get(str(step))
+    return assumed is not None and answer is not None and answer is not assumed
+
+
+def test_get_ebd_full_with_assume_eeg_feeder(store: EbdStore) -> None:
+    resp = _get(store, view="full", assume=_EEG_FEEDER)
+    assert resp.rows is not None
+    codes = {
+        str(s.result_code)
+        for r in resp.rows
+        for s in r.sub_rows
+        if s.result_code is not None and not _excluded(r.step_number, s.check_result.result, _EEG_FEEDER)
+    }
+    assert codes <= _FEEDER_CODES - {"A30", "A34", "A35"}
+    assert sum("sub-row" in h for h in resp.hints) == 4
+
+
+def test_get_ebd_full_with_assume_keeps_only_reachable_multi_step_instructions(store: EbdStore) -> None:
+    plain = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full")
+    assert isinstance(plain, GetEbdResponse)
+    assert plain.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in plain.multi_step_instructions] == ["300", "500", "510"]
+    # 390 = Ja ends the check: 500 and 510 cannot be reached any more
+    resp = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full", assume={"390": True})
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in resp.multi_step_instructions] == ["300"]
+    gone = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full", assume={"140": True})
+    assert isinstance(gone, GetEbdResponse)
+    assert gone.multi_step_instructions is None
 
 
 def test_get_ebd_summary_with_assume(store: EbdStore) -> None:
@@ -274,7 +318,16 @@ def test_get_ebd_step_with_assume(store: EbdStore) -> None:
     assert "50" in err.message
     assumed = _get(store, view="step", step_number="10", assume=_FEEDER)
     assert assumed.sub_rows is not None
-    assert [(s.answer, s.subsequent_step_number) for s in assumed.sub_rows] == [("nein", "220")]
+    assert [(s.answer, s.subsequent_step_number, s.excluded_by_assumption) for s in assumed.sub_rows] == [
+        ("ja", "15", True),
+        ("nein", "220", False),
+    ]
+    other = _get(store, view="step", step_number="220", assume=_FEEDER)
+    assert other.sub_rows is not None
+    assert not any(s.excluded_by_assumption for s in other.sub_rows)
+    plain = _get(store, view="step", step_number="10")
+    assert plain.sub_rows is not None
+    assert not any(s.excluded_by_assumption for s in plain.sub_rows)
     assert any("10=nein" in h for h in assumed.hints)
     unknown = tools.get_ebd(store, TODAY, "E_0622", "FV2610", view="step", step_number="999", assume=_FEEDER)
     assert isinstance(unknown, ToolError)

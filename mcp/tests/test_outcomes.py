@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from rebdhuhn.models import EbdTableRow
 from rebdhuhn.outcomes import EbdOutcomes
 
 from ebd_mcp import outcomes as outcomes_module
@@ -61,7 +62,9 @@ _BRANCH_10_YES = {"15", "16", "18", "19", "20", "22", "25", "26", "27", "28", "3
 
 def _rows(store: EbdStore, assume: dict[str, bool]) -> dict[str, list[tuple[bool | None, str | None, str | None]]]:
     table = store.get("FV2610", "E_0622")
-    result = filter_table(table, explain(store, "FV2610", "E_0622", assume=assume), assume)
+    result = filter_table(table, explain(store, "FV2610", "E_0622", assume=assume))
+    for row in result:
+        EbdTableRow.model_validate(row.model_dump())  # still valid rebdhuhn rows
     return {
         str(row.step_number): [
             (s.check_result.result, s.check_result.subsequent_step_number, s.result_code) for s in row.sub_rows
@@ -74,14 +77,14 @@ def test_filter_table_feeder(store: EbdStore) -> None:
     rows = _rows(store, {"10": False})
     assert not set(rows) & _BRANCH_10_YES
     assert len(rows) == 38 - len(_BRANCH_10_YES)
-    assert rows["10"] == [(False, "220", None)]
-    assert rows["405"] == [(True, "406", None), (False, "410", None)]  # not assumed: both answers stay
+    assert rows["10"] == [(True, "15", None), (False, "220", None)]  # assumed step keeps both sub-rows
+    assert rows["405"] == [(True, "406", None), (False, "410", None)]
 
 
 def test_filter_table_assumed_branch_ends_in_a_result(store: EbdStore) -> None:
-    """{"15": false} leads straight to A07: nothing after 15 on that branch stays, 15 keeps only its Nein sub-row."""
+    """{"15": false} leads straight to A07: nothing after 15 on that branch stays; 15 itself keeps both sub-rows."""
     rows = _rows(store, {"15": False})
-    assert rows["15"] == [(False, None, "A07")]
+    assert rows["15"] == [(False, None, "A07"), (True, "16", None)]
     assert not set(rows) & (_BRANCH_10_YES - {"15"})
     assert rows["10"] == [(True, "15", None), (False, "220", None)]
     assert "220" in rows
@@ -90,23 +93,14 @@ def test_filter_table_assumed_branch_ends_in_a_result(store: EbdStore) -> None:
 def test_filter_table_eeg_feeder(store: EbdStore) -> None:
     rows = _rows(store, {"10": False, "405": False, "605": False, "805": False})
     assert not {"406", "610", "806"} & set(rows)
-    assert rows["405"] == [(False, "410", None)]
-    assert rows["605"] == [(False, "620", None)]
-    assert rows["805"] == [(False, "810", None)]
+    assert rows["405"] == [(True, "406", None), (False, "410", None)]
+    assert rows["605"] == [(True, "610", None), (False, "620", None)]
+    assert rows["805"] == [(True, "806", None), (False, "810", None)]
 
 
-def test_filter_table_keeps_sub_rows_without_answer_and_copies(store: EbdStore) -> None:
+def test_filter_table_returns_copies(store: EbdStore) -> None:
     table = store.get("FV2610", "E_0622")
-    row10 = table.rows[0]
-    no_answer = row10.sub_rows[0].model_copy(
-        update={"check_result": row10.sub_rows[0].check_result.model_copy(update={"result": None})}
-    )
-    patched = table.model_copy(
-        update={"rows": [row10.model_copy(update={"sub_rows": [*row10.sub_rows, no_answer]}), *table.rows[1:]]}
-    )
-    assume = {"10": False}
-    result = filter_table(patched, explain(store, "FV2610", "E_0622", assume=assume), assume)
-    assert [s.check_result.result for s in result[0].sub_rows] == [False, None]
+    result = filter_table(table, explain(store, "FV2610", "E_0622", assume={"10": False}))
     result[0].sub_rows.clear()
     assert len(table.rows[0].sub_rows) == 2  # the store's table is untouched
 

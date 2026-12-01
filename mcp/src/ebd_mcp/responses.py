@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, SkipValidation
+from pydantic import BaseModel, ConfigDict
 from rebdhuhn.models import EbdDocumentReleaseInformation, EbdTableRow, MultiStepInstruction
 
 from ebd_mcp.search import Hit
@@ -96,6 +96,8 @@ class StepSubRow(_Model):
     result_code: str | None
     note: str | None
     ebd_references: list[str]
+    excluded_by_assumption: bool = False
+    """True for the sub-row of an assumed step whose answer is not the assumed one (not taken under assume)."""
 
 
 class StepQuestion(_Model):
@@ -134,11 +136,7 @@ class GetEbdResponse(_Model):
     description: str | None = None
     sub_rows: list[StepSubRow] | None = None
     # full (with assume: only the rows that remain)
-    rows: SkipValidation[list[EbdTableRow]] | None = None
-    """
-    Not re-validated: with assume, an assumed step keeps only the sub-row of the assumed answer, and rebdhuhn's
-    EbdTableRow validator rejects a single sub-row with a ja/nein answer (it expects both answers or one without).
-    """
+    rows: list[EbdTableRow] | None = None
     # questions (with assume: only the reachable steps)
     steps: list[StepQuestion] | None = None
     # summary with assume

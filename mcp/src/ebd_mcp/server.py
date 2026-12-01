@@ -94,8 +94,8 @@ _ASSUME_DESCRIPTION = (
     "Rahmenbedingungen aus dem fachlichen Kontext annehmen (Art der Marktlokation, Rolle, Anlagentyp), nie "
     "nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares beim Nutzer erfragen. "
     'Beispiel E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = Nein) '
-    "→ Schritte 15-70 entfallen. Gleiche Prüffrage an mehreren Schritten (Hinweis in view=questions) → für alle "
-    "diese Schritte annehmen."
+    "→ Schritte 15-70 entfallen. Gleiche Prüffrage an mehreren Schritten (Hinweis in view=questions): wenn du dafür "
+    "eine Antwort annimmst, dann für alle diese Schritte."
 )
 AssumeParam = Annotated[dict[str, bool] | None, Field(description=_ASSUME_DESCRIPTION)]
 

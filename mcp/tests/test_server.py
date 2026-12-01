@@ -133,6 +133,7 @@ def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
     for fragment in ("feststehende", "Art der Marktlokation", "nie", "Fristen", "beim Nutzer erfragen"):
         assert fragment in texts[0], fragment
     assert '{"10": false}' in texts[0]  # feeder example E_0622
+    assert "wenn du dafür eine Antwort annimmst, dann für alle diese Schritte" in texts[0]
 
 
 def test_result_codes_are_required(mcp_no_auth: FastMCP) -> None:

@@ -31,6 +31,8 @@ class BusyError(Exception):
 
 
 _MAX_REASON_LENGTH = 200
+# At most two graph/outcome computations run at once. A call that finds both slots taken waits up to 30 s for one
+# (and holds its worker thread while waiting), then fails with BusyError -> ToolError(error="busy").
 _COMPUTE_SLOTS = threading.BoundedSemaphore(2)
 _ACQUIRE_TIMEOUT_SECONDS = 30.0
 _ASSUMED_CACHE_SIZE = 256
@@ -148,24 +150,12 @@ def explain(
     return result
 
 
-def filter_table(table: EbdTable, outcomes: EbdOutcomes, assume: Mapping[str, bool]) -> list[EbdTableRow]:
+def filter_table(table: EbdTable, outcomes: EbdOutcomes) -> list[EbdTableRow]:
     """
-    The rows of the table that remain under the assumed answers (`outcomes` explained with the same `assume`): rows of
-    unreachable steps are left out; in an assumed step only the sub-rows with the assumed answer remain (sub-rows
-    without an answer stay). Returns copies; the table itself is not changed.
+    The rows of the table that remain under the assumed answers (`outcomes` explained with the assumptions): rows of
+    unreachable steps are left out. Assumed steps keep both sub-rows, because rebdhuhn's EbdTableRow only allows a
+    single sub-row without a Ja/Nein answer; callers mark the excluded sub-row themselves. Returns copies; the table
+    itself is not changed.
     """
     unreachable = set(outcomes.unreachable_steps)
-    assumed = {str(step).strip(): answer for step, answer in assume.items()}
-    rows: list[EbdTableRow] = []
-    for row in table.rows:
-        step = str(row.step_number).strip()
-        if step in unreachable:
-            continue
-        answer = assumed.get(step)
-        sub_rows = [
-            sub_row.model_copy(deep=True)
-            for sub_row in row.sub_rows
-            if answer is None or sub_row.check_result.result is None or sub_row.check_result.result is answer
-        ]
-        rows.append(row.model_copy(update={"sub_rows": sub_rows}))
-    return rows
+    return [row.model_copy(deep=True) for row in table.rows if str(row.step_number).strip() not in unreachable]

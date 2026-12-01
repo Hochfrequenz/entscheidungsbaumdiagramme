@@ -16,6 +16,7 @@ _TODAY = date(2026, 12, 1)
 _FV = "FV2610"
 # FVs checked exhaustively for "every code of every EBD" (all FVs are checked for loading without warnings)
 _FVS_ALL_CODES = ("FV2610", "FV2304")
+_SAME_QUESTION = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
 @pytest.fixture(scope="module")
@@ -97,7 +98,7 @@ def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
     """Step 405 says 'Nicht-EEG-/- KWKG', 605/805 'Nicht-EEG-/-KWKG': grouped as one question."""
     resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view="questions")
     assert isinstance(resp, GetEbdResponse)
-    assert "Same question at steps 405, 605, 805 – set assume for all of them." in resp.hints  # noqa: RUF001
+    assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in resp.hints
 
 
 def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
