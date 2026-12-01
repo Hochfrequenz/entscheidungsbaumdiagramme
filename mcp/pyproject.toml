@@ -24,6 +24,7 @@ dependencies = [
     "pydantic-settings",
     "uvicorn",
     "efoli",
+    "tzdata; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
