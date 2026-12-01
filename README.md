@@ -134,3 +134,9 @@ production, and why `npm run dev` and Cloudflare Pages previews keep working unc
 | `docker/nginx.conf`            | serving rules                                          |
 | `docker/entrypoint.sh`         | renders `/config.js` from the environment              |
 | `docker/security-headers.conf` | headers included into every location that sets its own |
+
+### 🤖 MCP-Server
+
+Neben der Website gibt es einen nur lesenden [MCP](https://modelcontextprotocol.io)-Server, der die EBDs direkt in KI-Assistenten (z. B. Claude) verfügbar macht.
+Er liegt in [`mcp/`](mcp/README.md) (Tools, Konfiguration, Datenupdate, Deployment) und wird als eigenes Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp` per Release mit Tag `mcp-v*` veröffentlicht.
+Eine Anleitung für Nutzer steht auf der Seite [`/mcp-info`](https://ebd.hochfrequenz.app/mcp-info/); Server-Adresse: `https://ebd.hochfrequenz.app/mcp`.

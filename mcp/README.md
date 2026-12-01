@@ -1,0 +1,127 @@
+# EBD MCP Server
+
+Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenlesbaren Entscheidungsbaumdiagramme (EBD) des BDEW.
+Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
+Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per Auth0 (OAuth 2.1 Resource Server, wie `ahbicht-functions`).
+
+Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info`.
+
+## Tools
+
+Ohne `format_version` gilt die heute (Europe/Berlin) gültige Formatversion (`current`), nicht die neueste. Jede Antwort nennt die verwendete FV.
+
+| Tool                              | Zweck                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `list_format_versions`            | Alle bekannten Formatversionen mit `valid_from`; markiert `current` und `latest`.                             |
+| `list_ebds`                       | EBDs einer FV kompakt auflisten, filterbar nach Kapitel und Rolle, paginiert.                                 |
+| `find_ebds_by_pruefidentifikator` | Alle EBDs zu einem Prüfidentifikator (z. B. `55003`).                                                         |
+| `search_ebds`                     | Volltextsuche über Name, Prüffragen, Ergebnis-Codes, Hinweise und Mehrschritt-Anweisungen.                    |
+| `get_result_code`                 | Lookup "Code X in EBD Y": Vorkommen eines Ergebnis-Codes mit Prüffrage und Pfad(en) vom Start dorthin.        |
+| `get_ebd`                         | Ein EBD abrufen: `view=summary` (Default), `view=step` (ein Schritt) oder `view=full` (groß, nur auf Wunsch). |
+| `explain_ebd_outcomes`            | Was-wäre-wenn: welche Ergebnis-Codes bleiben erreichbar, wenn Antworten einzelner Prüfschritte feststehen?    |
+
+Bedingungen in eckigen Klammern (z. B. `[931]`) werden nicht aufgelöst; dafür gibt es den ahbicht-functions MCP.
+Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
+
+## Konfiguration (Umgebungsvariablen)
+
+Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung egal). Siehe `src/ebd_mcp/settings.py`.
+
+| Variable                    | Bedeutung                                                                                               | Default      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------ |
+| `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                     | -            |
+| `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`) | -            |
+| `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                  | Audience     |
+| `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                    | `true`       |
+| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)              | `/app/data`  |
+| `EBD_DATA_COMMIT`           | Commit der Daten, nur Anzeige in `/healthz` (im Image per Build-Arg gesetzt)                            | leer         |
+| `EBD_DATA_DATE`             | Datum der Daten, nur Anzeige in `/healthz` (im Image per Build-Arg gesetzt)                             | leer         |
+| `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                       | Paketversion |
+
+Auth ist nur aktiv, wenn **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sind.
+Ist keine gesetzt, läuft `/mcp` ohne Authentifizierung (nur lokal!). Ist genau eine gesetzt, startet der Server nicht.
+
+Die Audience bestimmt zusätzlich die erlaubte Host-Angabe für `/mcp` (Host-/Origin-Guard) und die `resource` in den Protected-Resource-Metadaten.
+Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleich Prod).
+
+## Lokal starten
+
+Voraussetzung: [uv](https://docs.astral.sh/uv/) und das Daten-Submodule (`git submodule update --init mcp/data`).
+
+```sh
+cd mcp
+EBD_DATA_DIR=./data uv run uvicorn ebd_mcp.server:create_app --factory --port 8000
+# MCP unter http://localhost:8000/mcp (ohne Auth), Health unter http://localhost:8000/healthz
+```
+
+Als Container (Build-Kontext ist `mcp/`):
+
+```sh
+docker build mcp -t ebd-mcp --build-arg VERSION=0.0.0-dev
+docker run --rm -p 8000:8000 ebd-mcp
+```
+
+## Tests und Qualität
+
+```sh
+cd mcp
+uv run --group tests pytest
+uv run --group linting ruff check
+uv run --group linting ruff format --check
+uv run --group type_check mypy src
+```
+
+Ein laufendes Deployment prüft `scripts/verify-mcp.sh`:
+
+```sh
+mcp/scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
+```
+
+## Daten aktualisieren
+
+Die Daten stammen aus dem Submodule `mcp/data` ([machine-readable_entscheidungsbaumdiagramme](https://github.com/Hochfrequenz/machine-readable_entscheidungsbaumdiagramme)) und sind im Image eingebacken.
+
+1. Submodule-Bump von `mcp/data` (kommt per Dependabot) in `main` mergen.
+2. GitHub-Release mit Tag `mcp-vX.Y.Z` veröffentlichen. Der Workflow `publish-mcp-image.yml` führt die MCP-CI aus und baut das Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp:X.Y.Z` (ohne `mcp-v`-Prefix).
+   Das Web-Image wird davon getrennt von `publish-image.yml` gebaut, das `mcp-*`-Releases überspringt.
+3. Digest-PR in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) mit dem vom Workflow ausgegebenen Image-Digest.
+
+## Einrichtung für Nutzer
+
+URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.hochfrequenz.app/mcp`.
+
+- **claude.ai:** Einstellungen → Konnektoren → Custom Connector hinzufügen, URL `https://ebd.hochfrequenz.app/mcp`.
+- **Claude Code:** `claude mcp add --transport http ebd https://ebd.hochfrequenz.app/mcp`, danach im Prompt `/mcp` öffnen und "Authenticate" wählen.
+
+Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+
+## Deployment-Hinweise (hf-apps-collection)
+
+Container `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp`, Port `8000`, je Umgebung (Stacks `ebd` und `ebd-stage`) ein eigener Container neben dem Web-Container.
+
+**Traefik-Routing (Variante A):** gleicher Host wie die Website, Pfad-basierte Regel auf den MCP-Container:
+
+```
+Host(`ebd.hochfrequenz.app`) && (PathPrefix(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+```
+
+Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
+Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
+
+**Umgebungsvariablen je Umgebung:**
+
+- `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
+- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+
+**Härtung:** `read_only: true` (der Server schreibt nicht ins Dateisystem), non-root (das Image läuft als UID 10001), `cap_drop: [ALL]`, Limits für Speicher, CPU und PIDs, Healthcheck. Das Image bringt bereits einen `HEALTHCHECK` (`/healthz`, 20 s Start-Period) mit.
+
+## Auth0-Übergabe-Checkliste
+
+Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, wie bei `ahbicht-functions`. Details:
+[`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md).
+
+- [ ] Auth0-API je Umgebung (Stage und Prod) anlegen.
+- [ ] Identifier der API = kanonische MCP-URL der Umgebung (`https://ebd.hochfrequenz.app/mcp` bzw. `https://ebd-stage.hochfrequenz.app/mcp`); identisch zu `MCP_AUTH0_AUDIENCE`.
+- [ ] Third-Party-Default-Permissions der API auf "Authorized" setzen.
+- [ ] "Allow Offline Access" an der API aktivieren.
+- [ ] MCP-Clients per CIMD importieren (Client ID Metadata Document, keine DCR).
