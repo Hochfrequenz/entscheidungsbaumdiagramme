@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from efoli import EdifactFormatVersion
+from efoli import EdifactFormatVersion, get_edifact_format_version_valid_from
 from pydantic import ValidationError
 from rebdhuhn.models import EbdTable
 
@@ -18,6 +18,7 @@ from ebd_mcp.search import SearchIndex
 _LOGGER = logging.getLogger(__name__)
 
 _EXCLUDED_NAMES = {"index.json", "pruefi_to_key.json", "ebd.schema.json"}
+_FORMAT_VERSION_PATTERN = re.compile(r"FV\d{4}")
 _CODE_PATTERN = re.compile(r"^([ESG])_?\s?(\d{1,4})$", re.IGNORECASE)
 
 
@@ -32,7 +33,9 @@ class DataInfo:
 class UnknownEbdError(KeyError):
     """Raised if an EBD code does not exist in the requested format version."""
 
-    def __init__(self, ebd_code: str, format_version: str, available_in: list[str], similar: list[str]):
+    def __init__(
+        self, ebd_code: str, format_version: EdifactFormatVersion, available_in: list[str], similar: list[str]
+    ):
         super().__init__(ebd_code)
         self.ebd_code = ebd_code
         self.format_version = format_version
@@ -119,10 +122,23 @@ class EbdStore:
     @classmethod
     def load(cls, data_dir: Path) -> "EbdStore":
         """Load all tables of every format version (as known to efoli) that has a directory in data_dir."""
+        known = {fv.value for fv in EdifactFormatVersion}
+        for folder in sorted(data_dir.glob("FV*")):
+            if folder.is_dir() and _FORMAT_VERSION_PATTERN.fullmatch(folder.name) and folder.name not in known:
+                _LOGGER.warning(
+                    "Skipping %s: the installed efoli does not know the format version %s (bump efoli)",
+                    folder,
+                    folder.name,
+                )
         tables: dict[EdifactFormatVersion, dict[str, EbdTable]] = {}
         for fv in EdifactFormatVersion:
             folder = data_dir / fv.value
             if not folder.is_dir():
+                continue
+            try:
+                get_edifact_format_version_valid_from(fv)
+            except KeyError:
+                _LOGGER.warning("Skipping %s: efoli does not know from when %s is in force", folder, fv)
                 continue
             by_code: dict[str, EbdTable] = {}
             for path in sorted(folder.glob("*.json")):

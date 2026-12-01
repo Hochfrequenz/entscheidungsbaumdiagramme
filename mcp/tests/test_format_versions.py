@@ -34,8 +34,18 @@ def test_only_format_versions_with_data_are_known() -> None:
     with pytest.raises(UnknownFormatVersionError) as exc:
         fvs.resolve("2026-05-01", TODAY)
     assert exc.value.valid_values == ["FV2304", "FV2610"]
+    assert "efoli resolves 2026-05-01 to FV2604, but no EBD data is loaded for it" in str(exc.value)
     with pytest.raises(UnknownFormatVersionError):
         fvs.resolve("FV2604", TODAY)
+
+
+def test_current_without_data_names_the_format_version_in_force() -> None:
+    fvs = FormatVersions([EdifactFormatVersion.FV2304, EdifactFormatVersion.FV2604])
+    assert fvs.in_force(TODAY) == "FV2610"
+    with pytest.raises(UnknownFormatVersionError) as exc:
+        fvs.current(TODAY)
+    assert "efoli resolves 2026-12-01 to FV2610, but no EBD data is loaded for it" in str(exc.value)
+    assert "FV2304, FV2604" in str(exc.value)
 
 
 def test_latest_is_the_newest_format_version_with_data() -> None:

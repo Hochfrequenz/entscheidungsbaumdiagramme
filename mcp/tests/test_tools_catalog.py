@@ -31,6 +31,16 @@ def test_list_format_versions(store: EbdStore) -> None:
     assert resp.source.data_date == store.data_info.date
 
 
+def test_list_format_versions_if_the_current_one_has_no_data(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it: the list must still be answered,
+    # because every unknown_format_version error sends the caller here
+    resp = tools.list_format_versions(store, date(2026, 6, 1))
+    assert resp.format_version == "FV2604"
+    assert [e.format_version for e in resp.format_versions] == ["FV2304", "FV2610"]
+    assert not any(e.is_current for e in resp.format_versions)
+    assert any("FV2604 is in force" in hint and "no EBD data" in hint for hint in resp.hints)
+
+
 def test_list_ebds_role_and_limit(store: EbdStore) -> None:
     resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="nb")
     assert isinstance(resp, EbdListResponse)

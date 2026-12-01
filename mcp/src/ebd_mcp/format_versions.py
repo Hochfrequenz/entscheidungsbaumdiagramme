@@ -26,11 +26,11 @@ class FormatVersionInfo:
 class UnknownFormatVersionError(ValueError):
     """Raised if a format version input cannot be resolved to a format version with EBD data."""
 
-    def __init__(self, value: str, valid_values: list[str]):
+    def __init__(self, value: str, valid_values: list[str], reason: str | None = None):
         self.value = value
         self.valid_values = valid_values
         super().__init__(
-            f"Unknown format version {value!r}. Valid values: {', '.join(valid_values)}, "
+            f"{reason or f'Unknown format version {value!r}.'} Valid values: {', '.join(valid_values)}, "
             "'current', 'latest', or an ISO date (YYYY-MM-DD) within the known range."
         )
 
@@ -58,11 +58,22 @@ class FormatVersions:
     def _valid_values(self) -> list[str]:
         return [v.format_version.value for v in self.versions]
 
+    @staticmethod
+    def in_force(day: date) -> EdifactFormatVersion:
+        """The format version in force on that day (efoli), whether there is EBD data for it or not."""
+        return get_edifact_format_version(day)
+
+    def has_data(self, format_version: EdifactFormatVersion) -> bool:
+        """True if EBD data is loaded for the format version."""
+        return any(v.format_version == format_version for v in self.versions)
+
     def _at(self, day: date, original: str) -> EdifactFormatVersion:
-        """The format version in force on that day (efoli); it is an error if there is no EBD data for it."""
-        format_version = get_edifact_format_version(day)
-        if all(v.format_version != format_version for v in self.versions):
-            raise UnknownFormatVersionError(original, self._valid_values())
+        """The format version in force on that day; it is an error if there is no EBD data for it."""
+        format_version = self.in_force(day)
+        if not self.has_data(format_version):
+            # (not "is in force": efoli gives its first/newest format version for days outside the range it knows)
+            reason = f"efoli resolves {day.isoformat()} to {format_version}, but no EBD data is loaded for it."
+            raise UnknownFormatVersionError(original, self._valid_values(), reason)
         return format_version
 
     def current(self, today: date) -> EdifactFormatVersion:

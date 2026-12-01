@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.outcomes import GraphUnavailableError, explain
 from ebd_mcp.responses import ExplainResponse, ResultCodeResponse, SearchResponse, ToolError
 from ebd_mcp.store import EbdStore
@@ -40,6 +41,20 @@ def test_all_format_versions_load_without_warnings(real_data_dir: Path, caplog: 
     skipped = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert skipped == []
     assert all(store.ebds(v.format_version) for v in store.format_versions.versions)
+
+
+def test_efoli_and_the_data_know_the_same_format_versions(real_store: EbdStore, real_data_dir: Path) -> None:
+    """
+    efoli and the data submodule are bumped independently (both by dependabot). This fails CI if they are out of
+    step: a data directory efoli does not know yet is not loaded, and a format version in force without data makes
+    every call without format_version an error.
+    The second check depends on today's date on purpose: it turns red on the day a format version comes into force
+    for which the data submodule has no directory yet, which is the day the server would start answering with errors.
+    """
+    directories = sorted(path.name for path in real_data_dir.glob("FV*") if path.is_dir())
+    assert [v.format_version for v in real_store.format_versions.versions] == directories
+    in_force = real_store.format_versions.in_force(today_berlin())
+    assert in_force in directories, f"{in_force} is in force today, but mcp/data has no directory for it"
 
 
 def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data_dir: Path) -> None:

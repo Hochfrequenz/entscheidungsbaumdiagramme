@@ -104,3 +104,28 @@ def test_data_info_git_failure(monkeypatch: pytest.MonkeyPatch, fixture_data_dir
     monkeypatch.delenv("EBD_DATA_DATE", raising=False)
     monkeypatch.setattr(store_module, "_git_log", lambda _: None)
     assert EbdStore.load(fixture_data_dir).data_info == DataInfo(None, None)
+
+
+def test_format_version_directory_unknown_to_efoli_is_skipped_with_a_warning(
+    fixture_data_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    data_dir = tmp_path / "data"
+    shutil.copytree(fixture_data_dir, data_dir)
+    shutil.copytree(fixture_data_dir / "FV2610", data_dir / "FV9904")
+    with caplog.at_level(logging.WARNING):
+        store = EbdStore.load(data_dir)
+    assert [v.format_version for v in store.format_versions.versions] == ["FV2304", "FV2610"]
+    assert "the installed efoli does not know the format version FV9904" in caplog.text
+
+
+def test_format_version_without_known_start_is_skipped_with_a_warning(
+    fixture_data_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # efoli does not know from when FV2104 (its first format version) was in force
+    data_dir = tmp_path / "data"
+    shutil.copytree(fixture_data_dir, data_dir)
+    shutil.copytree(fixture_data_dir / "FV2610", data_dir / "FV2104")
+    with caplog.at_level(logging.WARNING):
+        store = EbdStore.load(data_dir)
+    assert [v.format_version for v in store.format_versions.versions] == ["FV2304", "FV2610"]
+    assert "efoli does not know from when FV2104 is in force" in caplog.text

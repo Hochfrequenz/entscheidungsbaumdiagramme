@@ -150,7 +150,14 @@ def _filter_tables(tables: list[EbdTable], chapter: str | None, role: str | None
 def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse:
     """All known format versions with validity start; flags the current and the latest one."""
     versions = store.format_versions
-    current = versions.current(today)
+    current = versions.in_force(today)
+    hints = _future_hints(store, today, versions.latest)
+    if not versions.has_data(current):
+        # must not be an error: every unknown_format_version error sends the caller to this tool
+        hints.append(
+            f"{current} is in force today, but no EBD data is loaded for it; "
+            f"pass format_version explicitly, e.g. 'latest' ({versions.latest})."
+        )
     entries = [
         FormatVersionEntry(
             format_version=v.format_version,
@@ -163,7 +170,7 @@ def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse
     return FormatVersionsResponse(
         format_version=current,
         format_versions=entries,
-        hints=_future_hints(store, today, versions.latest),
+        hints=hints,
         source=_source(store, current),
     )
 
