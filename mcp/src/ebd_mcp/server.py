@@ -241,7 +241,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ebd_code: EbdCodeParam,
         result_code: Annotated[str, Field(description="Ergebnis-Code, z.B. 'A04'.")],
         format_version: FormatVersionParam = None,
-        max_routes: Annotated[int, Field(description="Maximale Anzahl Pfade je Vorkommen (Default 5).")] = 5,
+        max_routes: Annotated[
+            int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).")
+        ] = 5,
     ) -> ResultCodeResponse | ToolError:
         return _mcp_result(
             tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes)

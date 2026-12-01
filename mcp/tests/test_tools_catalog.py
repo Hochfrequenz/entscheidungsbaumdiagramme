@@ -68,6 +68,7 @@ def test_pid_without_mapping_hits(store: EbdStore) -> None:
     resp = tools.find_ebds_by_pruefidentifikator(store, TODAY, "55001", "FV2610")
     assert isinstance(resp, ToolError)
     assert resp.error == "no_pid_mapping"
+    assert resp.message == "No EBD is mapped to Prüfidentifikator 55001 in FV2610."
     joined = " ".join(resp.hints)
     assert "search_ebds" in joined
     assert "ahb-tabellen" in joined
@@ -77,7 +78,7 @@ def test_pid_fv_without_mapping(store: EbdStore) -> None:
     resp = tools.find_ebds_by_pruefidentifikator(store, TODAY, "55003", "FV2304")
     assert isinstance(resp, ToolError)
     assert resp.error == "no_pid_mapping"
-    assert "keine PID-Zuordnung" in resp.message
+    assert "no Prüfidentifikator mapping" in resp.message
     assert "FV2304" in resp.message
 
 
@@ -156,4 +157,4 @@ def test_get_ebd_errors(store: EbdStore) -> None:
 def test_future_fv_hint(store: EbdStore) -> None:
     resp = tools.get_ebd(store, date(2026, 6, 1), "E_0622", format_version="FV2610")
     assert isinstance(resp, GetEbdResponse)
-    assert any("noch nicht in Kraft" in h for h in resp.hints)
+    assert any("FV2610 is not in force yet (valid from 2026-10-01)." in h for h in resp.hints)

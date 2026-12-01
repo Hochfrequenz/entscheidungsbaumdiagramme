@@ -92,13 +92,13 @@ def test_multi_step_instruction_from_step_300(store: EbdStore) -> None:
     assert occ.step_number == "301"
     assert occ.multi_step_instructions is not None
     assert [m.first_step_number_affected for m in occ.multi_step_instructions] == ["300"]
-    assert any("Prüfung endet hier nicht beim ersten Ergebnis" in h for h in resp.hints)
+    assert any("The check does not stop at the first result here" in h for h in resp.hints)
 
 
 def test_no_multi_step_instruction_before_300(store: EbdStore) -> None:
     resp = _ok(tools.get_result_code(store, TODAY, "E_0210", "A01", "FV2610"))
     assert resp.occurrences[0].multi_step_instructions is None
-    assert not any("Prüfung endet hier nicht beim ersten Ergebnis" in h for h in resp.hints)
+    assert not any("The check does not stop at the first result here" in h for h in resp.hints)
 
 
 def test_looping_routes_are_flagged(store: EbdStore) -> None:
@@ -115,7 +115,11 @@ def test_graph_failure_keeps_occurrences(store: EbdStore) -> None:
     assert resp.routes == []
     assert resp.route_count is None
     assert resp.paths_unavailable_reason is not None
-    assert "EndeInWrongColumnError" in resp.paths_unavailable_reason
+    assert resp.paths_unavailable_reason.startswith("EndeInWrongColumnError: ")
+    assert len(resp.paths_unavailable_reason) <= len("EndeInWrongColumnError: ") + 200
+    assert resp.paths_unavailable_reason.endswith("...")
+    assert "Routes are unavailable, see paths_unavailable_reason." in resp.hints
+    assert not any("EndeInWrongColumnError" in h for h in resp.hints)
 
 
 def test_unknown_result_code(store: EbdStore) -> None:

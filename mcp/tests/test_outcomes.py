@@ -35,7 +35,9 @@ def test_explain_with_assume_is_not_the_cached_result(store: EbdStore) -> None:
 def test_explain_graph_error(store: EbdStore) -> None:
     with pytest.raises(GraphUnavailableError) as info:
         explain(store, "FV2304", "E_0404")
-    assert "EndeInWrongColumnError" in info.value.reason
+    assert info.value.reason.startswith("EndeInWrongColumnError: ")
+    assert "\n" not in info.value.reason
+    assert len(info.value.reason) <= len("EndeInWrongColumnError: ") + 200
     # the error is cached too: a second call raises the same reason
     with pytest.raises(GraphUnavailableError) as again:
         explain(store, "FV2304", "E_0404")
@@ -45,4 +47,4 @@ def test_explain_graph_error(store: EbdStore) -> None:
 def test_explain_tableless(store: EbdStore) -> None:
     with pytest.raises(GraphUnavailableError) as info:
         explain(store, "FV2610", "E_2000")
-    assert info.value.reason == "EBD hat keine Tabelle"
+    assert info.value.reason == "EBD has no decision table"

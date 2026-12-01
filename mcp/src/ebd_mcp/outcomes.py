@@ -18,6 +18,18 @@ class GraphUnavailableError(Exception):
         self.reason = reason
 
 
+_MAX_REASON_LENGTH = 200
+
+
+def _reason(exc: Exception) -> str:
+    """Short reason: exception class and the first line of its message, at most 200 characters of message."""
+    lines = str(exc).strip().splitlines()
+    short = lines[0] if lines else ""
+    if len(short) > _MAX_REASON_LENGTH:
+        short = short[: _MAX_REASON_LENGTH - 3] + "..."
+    return f"{type(exc).__name__}: {short}"
+
+
 # The caches are unbounded on purpose: the store is immutable and the real data has only ~2.4k EBDs across all format
 # versions, so the cache cannot outgrow the data itself.
 # The caches are keyed by the store object itself (EbdStore hashes by identity). They hold a strong reference to the
@@ -27,11 +39,11 @@ def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailab
     """The graph, or the error why there is none. Errors are returned (not raised) so that lru_cache caches them."""
     table = store.get(fv, ebd_code)
     if not table.rows:
-        return GraphUnavailableError("EBD hat keine Tabelle")
+        return GraphUnavailableError("EBD has no decision table")
     try:
         return convert_table_to_graph(table)
     except Exception as exc:  # rebdhuhn raises various error classes; all mean "no graph"
-        return GraphUnavailableError(f"{type(exc).__name__}: {exc}")
+        return GraphUnavailableError(_reason(exc))
 
 
 @functools.cache
@@ -42,7 +54,7 @@ def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) ->
     except GraphUnavailableError as exc:
         return exc
     except Exception as exc:  # whatever rebdhuhn raises on a graph means "no outcomes"
-        return GraphUnavailableError(f"{type(exc).__name__}: {exc}")
+        return GraphUnavailableError(_reason(exc))
 
 
 def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
@@ -76,7 +88,7 @@ def explain(
         except ValueError:
             raise
         except Exception as exc:
-            raise GraphUnavailableError(f"{type(exc).__name__}: {exc}") from exc
+            raise GraphUnavailableError(_reason(exc)) from exc
     result = _explain_cached(store, fv, code, max_routes)
     if isinstance(result, GraphUnavailableError):
         raise GraphUnavailableError(result.reason)

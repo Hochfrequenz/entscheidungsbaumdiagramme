@@ -418,3 +418,10 @@ def test_server_version_from_env(monkeypatch: pytest.MonkeyPatch, no_auth_env: N
     monkeypatch.setenv("EBD_MCP_VERSION", "9.8.7")
     mcp = build_mcp(EbdStore.load(fixture_data_dir), McpSettings())
     assert asyncio.run(_server_version(mcp)) == "9.8.7"
+
+
+def test_max_routes_is_described_per_result_code(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    description = tools["get_result_code"].parameters["properties"]["max_routes"]["description"]
+    assert "je Ergebnis-Code" in description
+    assert "max. 20" in description

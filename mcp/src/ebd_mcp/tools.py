@@ -38,7 +38,7 @@ _LEADING_NUMBER = re.compile(r"\d+")
 _MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
 _WILDCARD = "A**"
 _MAX_SNIPPETS = 3
-_MULTI_STEP_HINT = "Prüfung endet hier nicht beim ersten Ergebnis"
+_MULTI_STEP_HINT = "The check does not stop at the first result here"
 
 
 def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> str | ToolError:
@@ -85,7 +85,7 @@ def _future_hints(store: EbdStore, today: date, fv: str) -> list[str]:
         return []
     for info in versions.versions:
         if info.format_version == fv and info.valid_from > today:
-            return [f"{fv} ist noch nicht in Kraft (gültig ab {info.valid_from.isoformat()})."]
+            return [f"{fv} is not in force yet (valid from {info.valid_from.isoformat()})."]
     return []
 
 
@@ -212,7 +212,7 @@ def find_ebds_by_pruefidentifikator(
     if not store.has_pid_mapping(fv):
         return ToolError(
             error="no_pid_mapping",
-            message=f"Für {fv} gibt es keine PID-Zuordnung in den EBD-Daten.",
+            message=f"The EBD data of {fv} has no Prüfidentifikator mapping.",
             hints=hints,
             format_version=fv,
         )
@@ -220,7 +220,7 @@ def find_ebds_by_pruefidentifikator(
     if not tables:
         return ToolError(
             error="no_pid_mapping",
-            message=f"Für Prüfidentifikator {pid} gibt es in {fv} keine PID-Zuordnung zu einem EBD.",
+            message=f"No EBD is mapped to Prüfidentifikator {pid} in {fv}.",
             hints=hints,
             format_version=fv,
         )
@@ -476,7 +476,7 @@ def get_result_code(
             response.hints += route_hints
         response.hints += _wildcard_hints(outcomes, code)
     if response.paths_unavailable_reason is not None:
-        response.hints.append(f"Routes are unavailable: {response.paths_unavailable_reason}")
+        response.hints.append("Routes are unavailable, see paths_unavailable_reason.")
     if any(o.multi_step_instructions for o in occurrences):
         response.hints.append(f"{_MULTI_STEP_HINT}: multi-step instructions apply, see multi_step_instructions.")
     if any(_CONDITION_PATTERN.search(f"{o.question} {o.note or ''}") for o in occurrences):
