@@ -89,6 +89,16 @@ def test_empty_query(store: EbdStore, query: str) -> None:
     assert resp.error == "empty_query"
 
 
+def test_too_long_query_is_rejected_before_it_is_tokenized(store: EbdStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _must_not_be_called(_text: str) -> list[str]:
+        raise AssertionError("a query above the character limit must not be tokenized")
+
+    monkeypatch.setattr(tools, "tokenize", _must_not_be_called)
+    resp = tools.search_ebds(store, TODAY, "a" * 501, format_version="FV2610")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "query_too_long"
+
+
 @pytest.mark.parametrize(
     ("query", "detail"),
     [

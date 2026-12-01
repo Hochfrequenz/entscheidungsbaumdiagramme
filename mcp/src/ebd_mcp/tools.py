@@ -636,6 +636,18 @@ def explain_ebd_outcomes(
     )
 
 
+def _query_too_long(fv: str, size: str) -> ToolError:
+    return ToolError(
+        error="query_too_long",
+        message=(
+            f"The search query has {size}; at most "
+            f"{_MAX_QUERY_CHARS} characters and {_MAX_QUERY_WORDS} words are allowed."
+        ),
+        hints=["Search for a few characteristic words, e.g. 'Anmeldung ablehnbar'."],
+        format_version=fv,
+    )
+
+
 def search_ebds(
     store: EbdStore,
     today: date,
@@ -649,17 +661,13 @@ def search_ebds(
     fv = _resolve_fv(store, today, format_version)
     if isinstance(fv, ToolError):
         return fv
+    # the character limit is checked first: tokenizing folds the text character by character, which is not free for
+    # a query of several megabytes
+    if len(query) > _MAX_QUERY_CHARS:
+        return _query_too_long(fv, f"{len(query)} characters")
     words = tokenize(query)
-    if len(query) > _MAX_QUERY_CHARS or len(words) > _MAX_QUERY_WORDS:
-        return ToolError(
-            error="query_too_long",
-            message=(
-                f"The search query has {len(query)} characters and {len(words)} words; at most "
-                f"{_MAX_QUERY_CHARS} characters and {_MAX_QUERY_WORDS} words are allowed."
-            ),
-            hints=["Search for a few characteristic words, e.g. 'Anmeldung ablehnbar'."],
-            format_version=fv,
-        )
+    if len(words) > _MAX_QUERY_WORDS:
+        return _query_too_long(fv, f"{len(words)} words")
     if not words:
         return ToolError(
             error="empty_query",
