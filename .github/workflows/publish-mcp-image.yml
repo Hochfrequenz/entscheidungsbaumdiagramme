@@ -1,0 +1,100 @@
+name: Publish MCP container image
+
+# Triggered by a RELEASE whose tag starts with "mcp-v" (e.g. mcp-v1.2.3); the webapp image is published by
+# publish-image.yml, which skips mcp-* releases. The image tag is the release tag without the "mcp-v" prefix.
+on:
+  release:
+    types: [published]
+
+env:
+  REGISTRY: ghcr.io
+  # Hardcoded lowercase, see publish-image.yml.
+  IMAGE_NAME: hochfrequenz/entscheidungsbaumdiagramme-mcp
+
+jobs:
+  # Quality gate: the SAME checks the MCP CI runs (tags are not restricted to main).
+  ci:
+    if: ${{ startsWith(github.event.release.tag_name, 'mcp-v') }}
+    uses: ./.github/workflows/mcp-ci.yml
+
+  publish:
+    name: Build and push MCP image to GHCR
+    if: ${{ startsWith(github.event.release.tag_name, 'mcp-v') }}
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Checkout the released tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          # only the EBD data submodule is needed for the image, not the other submodules
+          submodules: false
+
+      - name: Init data submodule
+        run: git submodule update --init mcp/data
+
+      - name: Determine version and data version
+        id: version
+        run: |
+          {
+            echo "version=${TAG#mcp-v}"
+            echo "data_commit=$(git -C mcp/data log -1 --format=%h)"
+            echo "data_date=$(git -C mcp/data log -1 --format=%cs)"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # mcp-v1.2.3 -> 1.2.3; "latest" follows the release's own pre-release flag
+          tags: |
+            type=match,pattern=mcp-v(.*),group=1,value=${{ github.event.release.tag_name }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: mcp
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            EBD_DATA_COMMIT=${{ steps.version.outputs.data_commit }}
+            EBD_DATA_DATE=${{ steps.version.outputs.data_date }}
+
+      - name: Generate artifact attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Digest to pin in hf-apps-collection
+        run: |
+          {
+            echo "### Pin this in hf-apps-collection"
+            echo
+            echo '```yaml'
+            echo "image: ${REGISTRY}/${IMAGE_NAME}:${VERSION}@${DIGEST}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}

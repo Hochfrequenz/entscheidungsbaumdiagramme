@@ -22,3 +22,13 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  # Python dependencies of the MCP server (mcp/)
+  - package-ecosystem: "uv"
+    directory: "/mcp"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build(deps): "
+    reviewers:
+      - "@Hochfrequenz/frontend-developers-review-team"

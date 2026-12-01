@@ -15,7 +15,9 @@ Design:
     (see :mod:`ebd_mcp.settings`); optional in dev.
 """
 
+import importlib.metadata
 import logging
+import os
 from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -99,6 +101,17 @@ RoleParam = Annotated[str | None, Field(description="Filter Rolle (exakt, ohne G
 LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20).")]
 
 
+def _server_version() -> str:
+    """``EBD_MCP_VERSION`` (set by the Docker build), else the installed package version, else ``0.0.0``."""
+    env_version = os.environ.get("EBD_MCP_VERSION")
+    if env_version:
+        return env_version
+    try:
+        return importlib.metadata.version("ebd-mcp")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.0.0"
+
+
 def _build_auth(settings: McpSettings) -> AuthProvider | None:
     """
     Build an OAuth 2.1 resource-server auth provider, or ``None`` when auth is off.
@@ -130,7 +143,7 @@ def _health_response(store: EbdStore) -> JSONResponse:
 
 def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     """The FastMCP server with all read-only EBD tools, auth (if configured) and ``GET /healthz``."""
-    mcp = FastMCP(name="EBD MCP", instructions=_INSTRUCTIONS, auth=_build_auth(settings))
+    mcp = FastMCP(name="EBD MCP", instructions=_INSTRUCTIONS, version=_server_version(), auth=_build_auth(settings))
 
     @mcp.tool(
         name="list_format_versions",
@@ -292,6 +305,7 @@ def create_app() -> Starlette:
         # security boundary, and a strict Origin allow-list would 403 legitimate cross-origin MCP clients.
         # Not app-wide (http_app(allowed_hosts=...)) so that /healthz and the RFC 9728 metadata stay
         # reachable for probes that use a pod IP / internal hostname as Host.
+        guarded = 0
         for route in app.routes:
             if isinstance(route, Route) and route.path == MCP_PATH:
                 route.app = HostOriginGuardMiddleware(
@@ -299,5 +313,8 @@ def create_app() -> Starlette:
                     allowed_hosts=[urlsplit(settings.resource_uri).netloc],
                     allowed_origins=["*"],
                 )
+                guarded += 1
+        if guarded == 0:  # fastmcp changed its route layout -> fail closed instead of silently losing the guard
+            raise RuntimeError(f"Host/Origin guard did not wrap any {MCP_PATH} route; refusing to start without it.")
     _logger.info("MCP server available at %s (auth=%s)", MCP_PATH, "on" if settings.auth_enabled else "OFF")
     return app

@@ -1,0 +1,18 @@
+.venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/
+scripts/
+Dockerfile
+.dockerignore
+# only the JSON of the data submodule ships (see Dockerfile); diagrams are not needed in the image
+data/.git
+data/**/*.svg
+data/**/*.dot
+data/**/*.puml
+data/**/*.md

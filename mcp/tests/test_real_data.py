@@ -1,0 +1,87 @@
+"""Acceptance tests against the full real data (submodule ``mcp/data``); skipped if it is not checked out."""
+
+import json
+import logging
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from ebd_mcp.outcomes import GraphUnavailableError, explain
+from ebd_mcp.responses import ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.store import EbdStore
+from ebd_mcp.tools import get_result_code, search_ebds
+
+_TODAY = date(2026, 12, 1)
+_FV = "FV2610"
+# FVs checked exhaustively for "every code of every EBD" (all FVs are checked for loading without warnings)
+_FVS_ALL_CODES = ("FV2610", "FV2304")
+
+
+@pytest.fixture(scope="module")
+def real_store(real_data_dir: Path) -> EbdStore:
+    return EbdStore.load(real_data_dir)
+
+
+def test_acceptance_example_in_two_calls(real_store: EbdStore) -> None:
+    """Spec §9: 'Anmeldung ablehnbar' -> E_0622 -> A04 -> step 50, 'Falscher Prozess'."""
+    found = search_ebds(real_store, _TODAY, "Anmeldung ablehnbar", _FV)
+    assert isinstance(found, SearchResponse)
+    assert "E_0622" in [hit.brief.ebd_code for hit in found.hits]
+    result = get_result_code(real_store, _TODAY, "E_0622", "A04", _FV)
+    assert isinstance(result, ResultCodeResponse)
+    assert [o.step_number for o in result.occurrences] == ["50"]
+    assert "Falscher Prozess" in result.model_dump_json()
+
+
+def test_all_format_versions_load_without_warnings(real_data_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        store = EbdStore.load(real_data_dir)
+    skipped = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert skipped == []
+    assert all(store.ebds(v.format_version) for v in store.format_versions.versions)
+
+
+def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data_dir: Path) -> None:
+    """Oracle: our explain() equals the .outcomes.json that rebdhuhn committed next to every FV2610 EBD."""
+    files = sorted((real_data_dir / _FV).glob("*.outcomes.json"))
+    assert files, "no .outcomes.json found"
+    mismatches: list[str] = []
+    for path in files:
+        expected = json.loads(path.read_text(encoding="utf-8"))
+        code = path.name.removesuffix(".outcomes.json")
+        try:
+            actual = json.loads(explain(real_store, _FV, code).model_dump_json())
+        except GraphUnavailableError as exc:
+            mismatches.append(f"{code}: no graph ({exc.reason})")
+            continue
+        diff = [k for k in ("outcomes", "decisions", "unreachable_steps") if actual.get(k) != expected.get(k)]
+        if diff:
+            mismatches.append(f"{code}: {','.join(diff)}")
+    assert mismatches == [], f"{len(mismatches)}/{len(files)} differ: {mismatches[:10]}"
+
+
+@pytest.mark.parametrize("fv", _FVS_ALL_CODES)
+def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: str) -> None:
+    checked = 0
+    for table in real_store.ebds(fv):
+        codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}
+        for code in codes:
+            result = get_result_code(real_store, _TODAY, table.metadata.ebd_code, str(code), fv)
+            assert not isinstance(result, ToolError), (table.metadata.ebd_code, code, result)
+            # Real data also has codes whose routes are too many / loop: then none are listed, but the response
+            # says so (routes_truncated + hint) instead of silently returning nothing.
+            explained = result.routes or result.paths_unavailable_reason or (result.routes_truncated and result.hints)
+            assert explained, (table.metadata.ebd_code, code)
+            checked += 1
+    assert checked > 0
+
+
+def test_get_result_code_is_small_compared_to_the_ebd_file(real_store: EbdStore, real_data_dir: Path) -> None:
+    """The largest invoice EBD: a single-code lookup must stay far below the size of the raw table."""
+    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
+    table = real_store.get(_FV, "E_0406")
+    code = next(s.result_code for row in table.rows for s in row.sub_rows if s.result_code is not None)
+    result = get_result_code(real_store, _TODAY, "E_0406", str(code), _FV)
+    assert isinstance(result, ResultCodeResponse)
+    assert len(result.model_dump_json().encode("utf-8")) < 0.2 * size

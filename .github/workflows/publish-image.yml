@@ -17,19 +17,24 @@ env:
   IMAGE_NAME: hochfrequenz/entscheidungsbaumdiagramme
 
 jobs:
+  # Releases tagged mcp-* belong to publish-mcp-image.yml (MCP server); every job here is skipped for them.
   # Quality gate (review: @hf-kklein). Tags are not restricted to main, so a release can
   # be cut from an unprotected feature branch — branch protection does not cover that
   # path. Publishing an image whose tests never ran lets shipped behaviour and tested
   # behaviour diverge silently. These call the SAME workflows CI runs, not a copy.
   lint:
+    if: ${{ !startsWith(github.event.release.tag_name, 'mcp-') }}
     uses: ./.github/workflows/linting.yml
   format:
+    if: ${{ !startsWith(github.event.release.tag_name, 'mcp-') }}
     uses: ./.github/workflows/formatting.yml
   build:
+    if: ${{ !startsWith(github.event.release.tag_name, 'mcp-') }}
     uses: ./.github/workflows/building.yml
 
   publish:
     name: Build and push to GHCR
+    if: ${{ !startsWith(github.event.release.tag_name, 'mcp-') }}
     needs: [lint, format, build]
     runs-on: ubuntu-latest
     permissions:

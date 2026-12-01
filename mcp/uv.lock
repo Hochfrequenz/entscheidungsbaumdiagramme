@@ -520,7 +520,7 @@ dependencies = [
     { name = "fastmcp" },
     { name = "pydantic-settings" },
     { name = "rebdhuhn" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "tzdata" },
     { name = "uvicorn" },
 ]
 
@@ -553,7 +553,7 @@ requires-dist = [
     { name = "fastmcp", specifier = ">=4.0.0" },
     { name = "pydantic-settings" },
     { name = "rebdhuhn", specifier = ">=1.4.0" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "tzdata" },
     { name = "uvicorn" },
 ]
 

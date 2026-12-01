@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import fastmcp
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -297,6 +298,28 @@ def test_invalid_token_is_401(
     assert auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
 
 
+def test_token_signed_with_foreign_key_is_401(
+    auth_client: TestClient,
+    jwks: list[str],  # noqa: ARG001
+) -> None:
+    """Same kid and claims as a valid token, but signed with a different RSA key -> signature check must fail."""
+    forged = _token(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {forged}"}
+    assert auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+
+
+def test_create_app_fails_if_host_guard_wrapped_no_mcp_route(
+    auth_env: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _NotARoute:  # makes the isinstance(route, Route) check in create_app match nothing
+        pass
+
+    monkeypatch.setattr("ebd_mcp.server.Route", _NotARoute)
+    with pytest.raises(RuntimeError, match="Host/Origin guard"):
+        create_app()
+
+
 def test_healthz_with_auth_needs_no_token(auth_client: TestClient) -> None:
     response = auth_client.get("/healthz")
     assert response.status_code == 200
@@ -320,3 +343,23 @@ def test_mcp_disabled_serves_only_healthz(no_auth_env: None, monkeypatch: pytest
     with TestClient(create_app()) as client:
         assert client.get("/healthz").status_code == 200
         assert client.post("/mcp", headers=_MCP_HEADERS, json=_INITIALIZE).status_code == 404
+
+
+# --- server version -------------------------------------------------------------------------------------------------
+
+
+async def _server_version(mcp: FastMCP) -> str:
+    async with Client(mcp) as client:
+        assert client.server_info is not None
+        return client.server_info.version
+
+
+def test_server_version_is_ours_not_fastmcps(mcp_no_auth: FastMCP) -> None:
+    version = asyncio.run(_server_version(mcp_no_auth))
+    assert version != fastmcp.__version__
+
+
+def test_server_version_from_env(monkeypatch: pytest.MonkeyPatch, no_auth_env: None, fixture_data_dir: Path) -> None:  # noqa: ARG001
+    monkeypatch.setenv("EBD_MCP_VERSION", "9.8.7")
+    mcp = build_mcp(EbdStore.load(fixture_data_dir), McpSettings())
+    assert asyncio.run(_server_version(mcp)) == "9.8.7"

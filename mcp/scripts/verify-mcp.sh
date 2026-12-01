@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Verify the /mcp endpoint of an ebd-mcp deployment.
+#
+# Checks (mirroring Hochfrequenz/ahb-tabellen's verify-mcp):
+#   1. the MCP endpoint answers at /mcp
+#   2. when auth is ON: RFC 9728 Protected Resource Metadata is public at
+#      /.well-known/oauth-protected-resource/mcp and points at the Auth0 tenant
+#   3. when auth is ON: an unauthenticated call is rejected with 401 +
+#      WWW-Authenticate carrying the resource_metadata pointer
+#
+# Usage:
+#   scripts/verify-mcp.sh <base-url>
+#   scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
+#
+# Exit code is non-zero if any expected check fails.
+
+set -euo pipefail
+
+BASE="${1:-}"
+if [[ -z "$BASE" ]]; then
+  echo "usage: $0 <base-url>" >&2
+  exit 2
+fi
+BASE="${BASE%/}" # strip trailing slash
+
+fail=0
+note() { printf '  %s\n' "$1"; }
+ok() { printf '\033[32mPASS\033[0m %s\n' "$1"; }
+bad() {
+  printf '\033[31mFAIL\033[0m %s\n' "$1"
+  fail=1
+}
+
+echo "== verifying MCP at ${BASE}/mcp =="
+
+# 1. unauthenticated POST /mcp
+resp="$(curl -si -X POST "${BASE}/mcp" \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true)"
+status="$(printf '%s' "$resp" | sed -n '1s/.* \([0-9]\{3\}\).*/\1/p')"
+www_auth="$(printf '%s' "$resp" | grep -i '^www-authenticate:' || true)"
+
+case "$status" in
+  401)
+    ok "POST /mcp -> 401 (auth is ON)"
+    if printf '%s' "$www_auth" | grep -qi 'resource_metadata='; then
+      ok "WWW-Authenticate carries a resource_metadata pointer"
+    else
+      bad "401 without a WWW-Authenticate: Bearer resource_metadata=... header"
+      note "got: ${www_auth:-<none>}"
+    fi
+    # 2. Protected Resource Metadata must be public and point at the Hochfrequenz tenant
+    prm="$(curl -s "${BASE}/.well-known/oauth-protected-resource/mcp" || true)"
+    if printf '%s' "$prm" | grep -q '"authorization_servers"'; then
+      ok "RFC 9728 metadata is served"
+      note "$prm"
+      if printf '%s' "$prm" | grep -q 'auth\.hochfrequenz\.de'; then
+        ok "authorization server is the Hochfrequenz Auth0 tenant"
+      else
+        bad "metadata does not point at auth.hochfrequenz.de -- wrong/misconfigured tenant?"
+      fi
+    else
+      bad "no RFC 9728 metadata at /.well-known/oauth-protected-resource/mcp"
+      note "got: ${prm:-<none>}"
+    fi
+    ;;
+  200 | 202)
+    ok "POST /mcp -> ${status} (endpoint is live)"
+    note "auth appears DISABLED (no MCP_AUTH0_* set) -- fine for local/dev, NOT for prod"
+    ;;
+  "")
+    bad "no HTTP status from ${BASE}/mcp -- is the app deployed and up?"
+    ;;
+  *)
+    bad "POST /mcp -> unexpected status ${status}"
+    note "$(printf '%s' "$resp" | head -1)"
+    ;;
+esac
+
+echo
+if [[ "$fail" -eq 0 ]]; then
+  echo "all checks passed"
+else
+  echo "some checks failed" >&2
+fi
+exit "$fail"
