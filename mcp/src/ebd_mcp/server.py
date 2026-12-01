@@ -91,8 +91,8 @@ FormatVersionParam = Annotated[
     str | None,
     Field(
         description=(
-            "Formatversion: 'FVxxxx' (z.B. FV2610), 'current' oder ISO-Datum 'YYYY-MM-DD' (FV, die an dem Tag gilt). "
-            "Default: current (heute gültige FV, nicht latest)."
+            "Formatversion: 'FVxxxx' (z.B. FV2610), 'current', 'latest' (neueste bekannte, ggf. noch nicht in Kraft) "
+            "oder ISO-Datum 'YYYY-MM-DD' (FV, die an dem Tag gilt). Default: current (heute gültige FV, nicht latest)."
         )
     ),
 ]

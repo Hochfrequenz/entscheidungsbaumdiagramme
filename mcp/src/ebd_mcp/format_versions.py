@@ -23,7 +23,7 @@ class UnknownFormatVersionError(ValueError):
         self.valid_values = valid_values
         super().__init__(
             f"Unknown format version {value!r}. Valid values: {', '.join(valid_values)}, "
-            "'current', or an ISO date (YYYY-MM-DD) within the known range."
+            "'current', 'latest', or an ISO date (YYYY-MM-DD) within the known range."
         )
 
 
@@ -62,17 +62,17 @@ class FormatVersions:
         return self._at(today, "current")
 
     def resolve(self, value: str | None, today: date) -> str:
-        """Resolve None/'current'/FVxxxx/ISO date to a known format version."""
-        if value is None:
+        """Resolve None/''/'current'/'latest'/FVxxxx/ISO date to a known format version (empty means current)."""
+        text = (value or "").strip()
+        if text == "" or text.lower() == "current":
             return self.current(today)
-        text = value.strip()
-        if text.lower() == "current":
-            return self.current(today)
+        if text.lower() == "latest":
+            return self.latest
         known = {v.format_version.upper(): v.format_version for v in self.versions}
         if text.upper() in known:
             return known[text.upper()]
         try:
             day = date.fromisoformat(text)
         except ValueError:
-            raise UnknownFormatVersionError(value, self._valid_values()) from None
-        return self._at(day, value)
+            raise UnknownFormatVersionError(text, self._valid_values()) from None
+        return self._at(day, text)

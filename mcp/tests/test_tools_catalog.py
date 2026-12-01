@@ -154,6 +154,19 @@ def test_get_ebd_errors(store: EbdStore) -> None:
     assert fv.error == "unknown_format_version"
 
 
+def test_latest_fv_is_accepted_with_not_in_force_hint(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, date(2026, 6, 1), "E_0622", format_version="latest")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.format_version == "FV2610"
+    assert any("FV2610 is not in force yet" in h for h in resp.hints)
+
+
+def test_empty_fv_is_current(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, date(2026, 6, 1), format_version="")
+    assert not isinstance(resp, ToolError)
+    assert resp.format_version == "FV2604"
+
+
 def test_future_fv_hint(store: EbdStore) -> None:
     resp = tools.get_ebd(store, date(2026, 6, 1), "E_0622", format_version="FV2610")
     assert isinstance(resp, GetEbdResponse)

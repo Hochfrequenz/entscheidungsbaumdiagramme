@@ -30,6 +30,16 @@ def test_current(fvs: FormatVersions, value: str) -> None:
     assert fvs.resolve(value, date(2026, 4, 1)) == "FV2604"
 
 
+@pytest.mark.parametrize("value", ["", "   "])
+def test_empty_means_current(fvs: FormatVersions, value: str) -> None:
+    assert fvs.resolve(value, date(2026, 4, 1)) == "FV2604"
+
+
+@pytest.mark.parametrize("value", ["latest", "LATEST", " Latest "])
+def test_latest(fvs: FormatVersions, value: str) -> None:
+    assert fvs.resolve(value, date(2026, 4, 1)) == "FV2610"
+
+
 @pytest.mark.parametrize("value", ["fv2610", " FV2610 ", "FV2610"])
 def test_fv_case_whitespace(fvs: FormatVersions, value: str) -> None:
     assert fvs.resolve(value, TODAY) == "FV2610"
@@ -41,12 +51,13 @@ def test_dates(fvs: FormatVersions) -> None:
     assert fvs.resolve("2099-01-01", TODAY) == "FV2610"
 
 
-@pytest.mark.parametrize("value", ["2020-01-01", "FV9999", "gestern", ""])
+@pytest.mark.parametrize("value", ["2020-01-01", "FV9999", "gestern"])
 def test_unknown(fvs: FormatVersions, value: str) -> None:
     with pytest.raises(UnknownFormatVersionError) as exc:
         fvs.resolve(value, TODAY)
     assert "FV2304" in str(exc.value)
     assert "current" in str(exc.value)
+    assert "latest" in str(exc.value)
     assert "FV2304" in exc.value.valid_values
     assert isinstance(exc.value, ValueError)
 
