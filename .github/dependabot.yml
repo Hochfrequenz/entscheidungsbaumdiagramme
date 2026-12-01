@@ -31,4 +31,14 @@ updates:
     commit-message:
       prefix: "build(deps): "
     reviewers:
-      - "@Hochfrequenz/frontend-developers-review-team"
+      - "@Hochfrequenz/python-developers-review-team"
+
+  # Base images of the MCP server (mcp/Dockerfile: python and uv)
+  - package-ecosystem: "docker"
+    directory: "/mcp"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build(deps): "
+    reviewers:
+      - "@Hochfrequenz/python-developers-review-team"
