@@ -48,3 +48,32 @@ jobs:
         working-directory: .
       - uses: astral-sh/setup-uv@v10
       - run: uv run --group tests pytest
+
+  docker:
+    needs: [ruff-check, ruff-format, mypy, pytest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - name: Build image
+        run: docker build . --tag ebd-mcp:ci --build-arg VERSION=ci
+      - name: Start container (auth disabled, CI only)
+        run: docker run -d --name ebd-mcp-ci -p 8000:8000 -e MCP_AUTH_DISABLED=true ebd-mcp:ci
+      - name: Wait for /healthz
+        run: |
+          for _ in $(seq 1 60); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)" = "200" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "healthz did not return 200 within 60 s" >&2
+          docker logs ebd-mcp-ci
+          exit 1
+      - name: Verify MCP endpoint
+        run: scripts/verify-mcp.sh http://localhost:8000
+      - name: Remove container
+        if: always()
+        run: docker rm -f ebd-mcp-ci
