@@ -211,9 +211,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "Gezielter Lookup 'Code X in EBD Y': alle Vorkommen eines Ergebnis-Codes (z.B. A04) mit Prüffrage, "
-            "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt)."
-            + _CONDITION_HINT
-            + _FV_RULE
+            "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt); die Prüffragen "
+            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage)." + _CONDITION_HINT + _FV_RULE
         ),
     )
     def get_result_code(
@@ -252,7 +251,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             'feststehen? Beispiel: explain_ebd_outcomes(ebd_code=..., assume={"17": false}) beantwortet '
             "'Wenn ich bei Frage 17 immer Nein antworte – betrifft mich Code A05 überhaupt?'. Antwort: "  # noqa: RUF001
             "assumed_answers, unreachable_steps, je Code route_count (0 = unerreichbar) und certain_steps; "
-            "vollständige Pfade liefert get_result_code." + _FV_RULE
+            "Prüffragen einmal in questions (Schrittnummer → Frage); vollständige Pfade liefert get_result_code."
+            + _FV_RULE
         ),
     )
     def explain_ebd_outcomes(

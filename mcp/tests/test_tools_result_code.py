@@ -34,10 +34,11 @@ def test_a04_in_e0622(store: EbdStore) -> None:
     assert resp.route_count == 5
     first = resp.routes[0]
     assert (first[0].step_number, first[-1].step_number, first[-1].answer) == ("10", "50", "ja")
-    assert all(step.question for step in first)
+    assert all(resp.questions.get(step.step_number) for step in first)
     assert resp.routes_truncated is False
     assert resp.paths_unavailable_reason is None
-    assert any(s.step_number == "50" and s.answers == ["ja"] and s.question for s in resp.certain_steps)
+    assert any(s.step_number == "50" and s.answers == ["ja"] for s in resp.certain_steps)
+    assert resp.questions["50"] == occ.question
     assert resp.source.ebd_code == "E_0622"
     assert resp.source.step_numbers == ["50"]
     assert resp.source.release_information is not None
@@ -48,6 +49,14 @@ def test_response_is_small(store: EbdStore, fixture_data_dir: Path) -> None:
     resp = _ok(tools.get_result_code(store, TODAY, "E_0622", "A04", "FV2610"))
     size = (fixture_data_dir / "FV2610" / "E_0622.json").stat().st_size
     assert len(resp.model_dump_json().encode("utf-8")) < 0.5 * size
+
+
+@pytest.mark.parametrize("max_routes", [5, 1, 0])
+def test_questions_map_holds_exactly_the_referenced_steps(store: EbdStore, max_routes: int) -> None:
+    resp = _ok(tools.get_result_code(store, TODAY, "E_0622", "A04", "FV2610", max_routes=max_routes))
+    referenced = {s.step_number for route in resp.routes for s in route} | {c.step_number for c in resp.certain_steps}
+    assert set(resp.questions) == referenced
+    assert list(resp.questions) == sorted(resp.questions, key=int)
 
 
 def test_max_routes_truncates(store: EbdStore) -> None:

@@ -39,7 +39,7 @@ def test_assume_50_false(store: EbdStore) -> None:
     resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", {"50": False}, "FV2610"))
     assert _by_code(resp)["A04"] is False
     assert [(a.step_number, a.answer) for a in resp.assumed_answers] == [("50", "nein")]
-    assert resp.assumed_answers[0].question
+    assert resp.questions["50"]
     assert resp.source.step_numbers == ["50"]
 
 
@@ -48,9 +48,40 @@ def test_assume_15_false(store: EbdStore) -> None:
     codes = _by_code(resp)
     assert codes["A07"] is True
     assert codes["A04"] is False
-    unreachable = {u.step_number: u for u in resp.unreachable_steps}
-    assert "16" in unreachable
-    assert unreachable["16"].question
+    assert "16" in [u.step_number for u in resp.unreachable_steps]
+    assert resp.questions["16"]
+
+
+def _referenced_steps(resp: ExplainResponse) -> set[str]:
+    return (
+        {a.step_number for a in resp.assumed_answers}
+        | {u.step_number for u in resp.unreachable_steps}
+        | {c.step_number for o in resp.outcomes for c in o.certain_steps}
+    )
+
+
+@pytest.mark.parametrize("assume", [None, {"15": False}])
+def test_questions_map_holds_exactly_the_referenced_steps(store: EbdStore, assume: dict[str, bool] | None) -> None:
+    resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", assume, "FV2610"))
+    assert set(resp.questions) == _referenced_steps(resp)
+    assert all(resp.questions.values())
+    assert list(resp.questions) == sorted(resp.questions, key=int)
+
+
+def test_question_texts_are_not_repeated_per_outcome(store: EbdStore) -> None:
+    resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", {"15": False}, "FV2610"))
+    dumped = resp.model_dump()
+    steps = [c for o in dumped["outcomes"] for c in o["certain_steps"]]
+    assert steps
+    assert all(set(c) == {"step_number", "answers"} for c in steps)
+    assert all(set(a) == {"step_number", "answer"} for a in dumped["assumed_answers"])
+    assert all(set(u) == {"step_number"} for u in dumped["unreachable_steps"])
+
+
+def test_explain_response_is_small(store: EbdStore, fixture_data_dir: Path) -> None:
+    resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", format_version="FV2610"))
+    size = (fixture_data_dir / "FV2610" / "E_0622.json").stat().st_size
+    assert len(resp.model_dump_json().encode("utf-8")) < 0.5 * size
 
 
 def test_int_key_equals_str_key(store: EbdStore) -> None:

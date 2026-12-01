@@ -368,15 +368,22 @@ def _occurrences(table: EbdTable, code: str) -> list[ResultCodeOccurrence]:
     ]
 
 
-def _routes(
-    explanation: OutcomeExplanation, questions: dict[str, str], max_routes: int
-) -> tuple[list[list[StepAnswer]], bool, list[str]]:
+def _questions(outcomes: EbdOutcomes, referenced: set[str]) -> dict[str, str]:
+    """Question text of every referenced step, in step order; responses list each question once."""
+    return {step.step_number: step.question for step in outcomes.steps if step.step_number in referenced}
+
+
+def _certain_steps(explanation: OutcomeExplanation) -> list[CertainStep]:
+    return [
+        CertainStep(step_number=p.step_number, answers=["ja" if a else "nein" for a in p.answers])
+        for p in explanation.certain_steps
+    ]
+
+
+def _routes(explanation: OutcomeExplanation, max_routes: int) -> tuple[list[list[StepAnswer]], bool, list[str]]:
     """Up to max_routes routes, whether routes were left out, and hints explaining why."""
     routes = [
-        [
-            StepAnswer(step_number=s.step_number, question=questions.get(s.step_number), answer=_ja_nein(s.answer))
-            for s in route.steps
-        ]
+        [StepAnswer(step_number=s.step_number, answer=_ja_nein(s.answer)) for s in route.steps]
         for route in (explanation.routes or [])[:max_routes]
     ]
     count = explanation.route_count
@@ -457,18 +464,12 @@ def get_result_code(
         if explanation is None:
             response.paths_unavailable_reason = f"rebdhuhn found no outcome {code} in the graph of {meta.ebd_code}."
         else:
-            questions = {step.step_number: step.question for step in outcomes.steps}
-            routes, truncated, route_hints = _routes(explanation, questions, min(max(max_routes, 0), _MAX_ROUTES))
+            routes, truncated, route_hints = _routes(explanation, min(max(max_routes, 0), _MAX_ROUTES))
             response.notes = list(explanation.notes)
             response.has_subsequent_steps = explanation.has_subsequent_steps
-            response.certain_steps = [
-                CertainStep(
-                    step_number=p.step_number,
-                    question=questions.get(p.step_number),
-                    answers=["ja" if a else "nein" for a in p.answers],
-                )
-                for p in explanation.certain_steps
-            ]
+            response.certain_steps = _certain_steps(explanation)
+            referenced = {s.step_number for route in routes for s in route}
+            response.questions = _questions(outcomes, referenced | {c.step_number for c in response.certain_steps})
             response.route_count = explanation.route_count
             response.routes = routes
             response.routes_truncated = truncated
@@ -556,20 +557,13 @@ def _explain_or_error(store: EbdStore, fv: str, table: EbdTable, assume: dict[st
         return _invalid_assume(fv, str(exc), _decision_steps(table))
 
 
-def _explain_outcome(outcome: OutcomeExplanation, questions: dict[str, str]) -> ExplainOutcome:
+def _explain_outcome(outcome: OutcomeExplanation) -> ExplainOutcome:
     return ExplainOutcome(
         key=outcome.key,
         result_code=outcome.result_code,
         route_count=outcome.route_count,
         reachable=outcome.route_count != 0,
-        certain_steps=[
-            CertainStep(
-                step_number=p.step_number,
-                question=questions.get(p.step_number),
-                answers=["ja" if a else "nein" for a in p.answers],
-            )
-            for p in outcome.certain_steps
-        ],
+        certain_steps=_certain_steps(outcome),
     )
 
 
@@ -592,7 +586,6 @@ def explain_ebd_outcomes(
     outcomes = _explain_or_error(store, fv, table, normalized)
     if isinstance(outcomes, ToolError):
         return outcomes
-    questions = {step.step_number: step.question for step in outcomes.steps}
     selected = list(outcomes.outcomes)
     ignored: list[str] = []
     if result_codes:
@@ -619,22 +612,23 @@ def explain_ebd_outcomes(
         )
     if ignored:
         hints.append(f"Not in this EBD (ignored): {', '.join(ignored)}.")
+    explained = [_explain_outcome(o) for o in selected]
+    referenced = (
+        {a.step_number for a in outcomes.assumed_answers}
+        | set(outcomes.unreachable_steps)
+        | {c.step_number for o in explained for c in o.certain_steps}
+    )
     return ExplainResponse(
         format_version=fv,
         ebd=_brief(table),
         assumed_answers=[
-            AssumedAnswer(
-                step_number=a.step_number,
-                question=questions.get(a.step_number),
-                answer="ja" if a.answer else "nein",
-            )
+            AssumedAnswer(step_number=a.step_number, answer="ja" if a.answer else "nein")
             for a in outcomes.assumed_answers
         ],
-        unreachable_steps=[
-            UnreachableStep(step_number=s, question=questions.get(s)) for s in outcomes.unreachable_steps
-        ],
-        outcomes=[_explain_outcome(o, questions) for o in selected],
+        unreachable_steps=[UnreachableStep(step_number=s) for s in outcomes.unreachable_steps],
+        outcomes=explained,
         has_wildcard_outcome=outcomes.has_wildcard_outcome,
+        questions=_questions(outcomes, referenced),
         hints=hints,
         source=_source(store, fv, table, list(normalized)),
     )

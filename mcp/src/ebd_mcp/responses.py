@@ -121,18 +121,16 @@ class GetEbdResponse(_Model):
 
 
 class StepAnswer(_Model):
-    """A step on a route, with its question and the answer given there."""
+    """A step on a route and the answer given there (question text: see the response's questions map)."""
 
     step_number: str
-    question: str | None
     answer: Literal["ja", "nein"] | None
 
 
 class CertainStep(_Model):
-    """A step that every route to the outcome passes, with the answers given there."""
+    """A step that every route to the outcome passes, with the answers given there (question: questions map)."""
 
     step_number: str
-    question: str | None
     answers: list[Literal["ja", "nein"]]
 
 
@@ -162,23 +160,23 @@ class ResultCodeResponse(_Model):
     routes_truncated: bool = False
     has_wildcard_outcome: bool | None = None
     paths_unavailable_reason: str | None = None
+    questions: dict[str, str] = {}
+    """Question text per step number, for every step referenced by routes and certain_steps (listed once)."""
     hints: list[str] = []
     source: Source
 
 
 class AssumedAnswer(_Model):
-    """An answer assumed by the caller for a decision step (what-if)."""
+    """An answer assumed by the caller for a decision step (what-if; question: questions map)."""
 
     step_number: str
-    question: str | None
     answer: Literal["ja", "nein"]
 
 
 class UnreachableStep(_Model):
-    """A step that cannot be reached under the assumed answers."""
+    """A step that cannot be reached under the assumed answers (question: questions map)."""
 
     step_number: str
-    question: str | None
 
 
 class ExplainOutcome(_Model):
@@ -200,6 +198,8 @@ class ExplainResponse(_Model):
     unreachable_steps: list[UnreachableStep]
     outcomes: list[ExplainOutcome]
     has_wildcard_outcome: bool | None = None
+    questions: dict[str, str] = {}
+    """Question text per step number, for every step referenced in this answer (listed once, not per outcome)."""
     hints: list[str] = []
     source: Source
 

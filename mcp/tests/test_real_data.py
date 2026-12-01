@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from ebd_mcp.outcomes import GraphUnavailableError, explain
-from ebd_mcp.responses import ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.responses import ExplainResponse, ResultCodeResponse, SearchResponse, ToolError
 from ebd_mcp.store import EbdStore
-from ebd_mcp.tools import get_result_code, search_ebds
+from ebd_mcp.tools import explain_ebd_outcomes, get_result_code, search_ebds
 
 _TODAY = date(2026, 12, 1)
 _FV = "FV2610"
@@ -77,11 +77,33 @@ def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv
     assert checked > 0
 
 
-def test_get_result_code_is_small_compared_to_the_ebd_file(real_store: EbdStore, real_data_dir: Path) -> None:
-    """The largest invoice EBD: a single-code lookup must stay far below the size of the raw table."""
-    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
-    table = real_store.get(_FV, "E_0406")
-    code = next(s.result_code for row in table.rows for s in row.sub_rows if s.result_code is not None)
-    result = get_result_code(real_store, _TODAY, "E_0406", str(code), _FV)
-    assert isinstance(result, ResultCodeResponse)
-    assert len(result.model_dump_json().encode("utf-8")) < 0.2 * size
+@pytest.mark.parametrize("ebd_code", ["E_0406", "E_0407"])
+def test_get_result_code_is_small_compared_to_the_ebd_file(
+    real_store: EbdStore, real_data_dir: Path, ebd_code: str
+) -> None:
+    """The largest invoice EBDs: every single-code lookup must stay far below the size of the raw table."""
+    size = (real_data_dir / _FV / f"{ebd_code}.json").stat().st_size
+    table = real_store.get(_FV, ebd_code)
+    codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}
+    largest = 0
+    for code in codes:
+        result = get_result_code(real_store, _TODAY, ebd_code, code, _FV)
+        assert isinstance(result, ResultCodeResponse)
+        largest = max(largest, len(result.model_dump_json().encode("utf-8")))
+    assert largest < 0.2 * size
+
+
+@pytest.mark.parametrize("ebd_code", ["E_0406", "E_0407"])
+def test_explain_ebd_outcomes_is_small_compared_to_the_ebd_file(
+    real_store: EbdStore, real_data_dir: Path, ebd_code: str
+) -> None:
+    """
+    Question texts are listed once (questions map), not per outcome. Before, the answer was 3.4x the table.
+
+    The bound is the table size, not a fraction: E_0406/E_0407 have ~130 outcomes with ~25 certain steps each, and
+    those step/answer pairs alone are ~160 KB. A tighter bound needs a more compact certain_steps shape.
+    """
+    size = (real_data_dir / _FV / f"{ebd_code}.json").stat().st_size
+    result = explain_ebd_outcomes(real_store, _TODAY, ebd_code, format_version=_FV)
+    assert isinstance(result, ExplainResponse)
+    assert len(result.model_dump_json().encode("utf-8")) < size
