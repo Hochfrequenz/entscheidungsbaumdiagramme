@@ -9,6 +9,7 @@ Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt
 ## Tools
 
 Ohne `format_version` gilt die heute (Europe/Berlin) gültige Formatversion (`current`), nicht die neueste. Jede Antwort nennt die verwendete FV.
+`format_version` akzeptiert `FVxxxx`, `current`, `latest` (neueste bekannte, ggf. noch nicht in Kraft) oder ein Datum `YYYY-MM-DD`; leer heißt `current`.
 
 | Tool                              | Zweck                                                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -22,6 +23,9 @@ Ohne `format_version` gilt die heute (Europe/Berlin) gültige Formatversion (`cu
 
 Bedingungen in eckigen Klammern (z. B. `[931]`) werden nicht aufgelöst; dafür gibt es den ahbicht-functions MCP.
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
+
+Sprachkonvention: Tool- und Parameterbeschreibungen sind deutsch, Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) englisch.
+Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlerergebnis (`isError: true`) mit `error`, `message`, `hints` und `candidates` zurück.
 
 ## Konfiguration (Umgebungsvariablen)
 
@@ -47,6 +51,7 @@ Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleic
 ## Lokal starten
 
 Voraussetzung: [uv](https://docs.astral.sh/uv/) und das Daten-Submodule (`git submodule update --init mcp/data`).
+`.python-version` pinnt für Entwicklung und CI die niedrigste unterstützte Python-Version (3.12); das Image läuft auf Python 3.15.
 
 ```sh
 cd mcp
@@ -105,7 +110,7 @@ Container `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp`, Port `8000`, je
 Host(`ebd.hochfrequenz.app`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPrefix(`/.well-known/oauth-protected-resource`))
 ```
 
-`PathPrefix(`/mcp`)` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
+``PathPrefix(`/mcp`)`` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
 Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
 
 **Umgebungsvariablen je Umgebung:**
