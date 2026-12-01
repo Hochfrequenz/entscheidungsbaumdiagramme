@@ -60,6 +60,7 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 Auth ist Pflicht: Es müssen **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sein.
 Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Fehlt beides, ist genau eine der beiden Auth0-Variablen gesetzt oder ist die Auth0-Konfiguration zusammen mit `MCP_AUTH_DISABLED=true` gesetzt, startet der Server nicht.
 Das weicht bewusst von `ahbicht-functions` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
+Das gilt auch für `MCP_ENABLE=false` (nur `/healthz`): Auch dann sind die Auth0-Variablen oder `MCP_AUTH_DISABLED=true` nötig.
 
 Die Audience bestimmt zusätzlich die erlaubte Host-Angabe für `/mcp` (Host-/Origin-Guard) und die `resource` in den Protected-Resource-Metadaten.
 Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleich Prod).
@@ -133,6 +134,8 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
 - `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+
+**Hinweis:** Deployments ohne Auth0-Variablen starten nicht mehr, außer mit `MCP_AUTH_DISABLED=true`.
 
 **Härtung:** `read_only: true` (der Server schreibt nicht ins Dateisystem), non-root (das Image läuft als UID 10001), `cap_drop: [ALL]`, Limits für Speicher, CPU und PIDs, Healthcheck. Das Image bringt bereits einen `HEALTHCHECK` (`/healthz`, 20 s Start-Period) mit.
 
