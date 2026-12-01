@@ -26,6 +26,9 @@ def test_list_format_versions(store: EbdStore) -> None:
     assert entry.is_latest
     assert sum(e.is_current for e in resp.format_versions) == 1
     assert resp.format_version == "FV2610"
+    assert resp.source.format_version == "FV2610"
+    assert resp.source.data_commit == store.data_info.commit
+    assert resp.source.data_date == store.data_info.date
 
 
 def test_list_ebds_role_and_limit(store: EbdStore) -> None:
@@ -58,6 +61,7 @@ def test_pid_lookup(store: EbdStore) -> None:
     assert isinstance(resp, PidResponse)
     assert resp.format_version == "FV2610"
     assert [e.ebd_code for e in resp.ebds] == ["E_0622", "E_0623", "E_0624"]
+    assert any("ahb-tabellen" in h for h in resp.hints)
 
 
 def test_pid_without_mapping_hits(store: EbdStore) -> None:

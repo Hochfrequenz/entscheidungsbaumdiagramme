@@ -129,6 +129,7 @@ def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse
         format_version=current,
         format_versions=entries,
         hints=_future_hints(store, today, versions.latest),
+        source=_source(store, current),
     )
 
 
@@ -201,7 +202,7 @@ def find_ebds_by_pruefidentifikator(
         format_version=fv,
         pruefidentifikator=pid,
         ebds=[_brief(t) for t in tables],
-        hints=_future_hints(store, today, fv),
+        hints=[*_future_hints(store, today, fv), "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb)."],
         source=_source(store, fv),
     )
 

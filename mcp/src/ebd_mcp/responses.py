@@ -60,6 +60,7 @@ class FormatVersionsResponse(_Model):
     format_version: str
     format_versions: list[FormatVersionEntry]
     hints: list[str] = []
+    source: Source
 
 
 class EbdListResponse(_Model):
