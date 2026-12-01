@@ -38,6 +38,8 @@ _LEADING_NUMBER = re.compile(r"\d+")
 _MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
 _WILDCARD = "A**"
 _MAX_SNIPPETS = 3
+_MAX_QUERY_CHARS = 500
+_MAX_QUERY_WORDS = 20
 _MULTI_STEP_HINT = "The check does not stop at the first result here"
 
 
@@ -647,7 +649,18 @@ def search_ebds(
     fv = _resolve_fv(store, today, format_version)
     if isinstance(fv, ToolError):
         return fv
-    if not tokenize(query):
+    words = tokenize(query)
+    if len(query) > _MAX_QUERY_CHARS or len(words) > _MAX_QUERY_WORDS:
+        return ToolError(
+            error="query_too_long",
+            message=(
+                f"The search query has {len(query)} characters and {len(words)} words; at most "
+                f"{_MAX_QUERY_CHARS} characters and {_MAX_QUERY_WORDS} words are allowed."
+            ),
+            hints=["Search for a few characteristic words, e.g. 'Anmeldung ablehnbar'."],
+            format_version=fv,
+        )
+    if not words:
         return ToolError(
             error="empty_query",
             message="The search query contains no searchable words.",

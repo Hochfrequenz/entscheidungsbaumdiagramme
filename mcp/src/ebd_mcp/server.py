@@ -220,7 +220,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ),
     )
     def search_ebds(
-        query: Annotated[str, Field(description="Suchwörter, z.B. 'Anmeldung ablehnbar'.")],
+        query: Annotated[
+            str, Field(description="Suchwörter, z.B. 'Anmeldung ablehnbar' (max. 500 Zeichen, 20 Wörter).")
+        ],
         format_version: FormatVersionParam = None,
         chapter: ChapterParam = None,
         role: RoleParam = None,

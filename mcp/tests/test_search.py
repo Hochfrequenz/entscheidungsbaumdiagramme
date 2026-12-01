@@ -89,6 +89,27 @@ def test_empty_query(store: EbdStore, query: str) -> None:
     assert resp.error == "empty_query"
 
 
+@pytest.mark.parametrize(
+    ("query", "detail"),
+    [
+        pytest.param("a" * 501, "501 characters", id="too-many-characters"),
+        pytest.param(" ".join(["wort"] * 21), "21 words", id="too-many-words"),
+    ],
+)
+def test_query_too_long(store: EbdStore, query: str, detail: str) -> None:
+    resp = tools.search_ebds(store, TODAY, query, format_version="FV2610")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "query_too_long"
+    assert detail in resp.message
+    assert "500 characters" in resp.message
+    assert "20 words" in resp.message
+
+
+def test_query_at_the_limits_is_accepted(store: EbdStore) -> None:
+    assert isinstance(tools.search_ebds(store, TODAY, "a" * 500, format_version="FV2610"), SearchResponse)
+    assert isinstance(tools.search_ebds(store, TODAY, " ".join(["wort"] * 20), format_version="FV2610"), SearchResponse)
+
+
 def test_unknown_format_version(store: EbdStore) -> None:
     resp = tools.search_ebds(store, TODAY, "x", format_version="FV0000")
     assert isinstance(resp, ToolError)
