@@ -162,3 +162,41 @@ class ResultCodeResponse(_Model):
     paths_unavailable_reason: str | None = None
     hints: list[str] = []
     source: Source
+
+
+class AssumedAnswer(_Model):
+    """An answer assumed by the caller for a decision step (what-if)."""
+
+    step_number: str
+    question: str | None
+    answer: Literal["ja", "nein"]
+
+
+class UnreachableStep(_Model):
+    """A step that cannot be reached under the assumed answers."""
+
+    step_number: str
+    question: str | None
+
+
+class ExplainOutcome(_Model):
+    """An outcome of the EBD under the assumed answers; no routes (see get_result_code)."""
+
+    key: str
+    result_code: str | None
+    route_count: int | None
+    reachable: bool
+    certain_steps: list[CertainStep] = []
+
+
+class ExplainResponse(_Model):
+    """Answer of explain_ebd_outcomes."""
+
+    format_version: str
+    ebd: EbdBrief
+    assumed_answers: list[AssumedAnswer]
+    unreachable_steps: list[UnreachableStep]
+    outcomes: list[ExplainOutcome]
+    has_wildcard_outcome: bool | None = None
+    hints: list[str] = []
+    source: Source

@@ -9,8 +9,6 @@ from rebdhuhn.outcomes import EbdOutcomes, explain_outcomes
 
 from ebd_mcp.store import EbdStore, normalize_ebd_code
 
-_CACHE_SIZE = 512
-
 
 class GraphUnavailableError(Exception):
     """Raised if no graph can be built for an EBD (conversion error or EBD without table)."""
@@ -20,9 +18,11 @@ class GraphUnavailableError(Exception):
         self.reason = reason
 
 
+# The caches are unbounded on purpose: the store is immutable and the real data has only ~2.4k EBDs across all format
+# versions, so the cache cannot outgrow the data itself.
 # The caches are keyed by the store object itself (EbdStore hashes by identity). They hold a strong reference to the
 # store, which is fine: a server process has exactly one store, tests only a few.
-@functools.lru_cache(maxsize=_CACHE_SIZE)
+@functools.cache
 def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailableError:
     """The graph, or the error why there is none. Errors are returned (not raised) so that lru_cache caches them."""
     table = store.get(fv, ebd_code)
@@ -34,9 +34,15 @@ def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailab
         return GraphUnavailableError(f"{type(exc).__name__}: {exc}")
 
 
-@functools.lru_cache(maxsize=_CACHE_SIZE)
-def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) -> EbdOutcomes:
-    return explain_outcomes(_graph_or_raise(store, fv, ebd_code), max_routes=max_routes)
+@functools.cache
+def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) -> EbdOutcomes | GraphUnavailableError:
+    """The outcomes, or the error why there are none. Errors are returned (not raised) so that lru_cache caches them."""
+    try:
+        return explain_outcomes(_graph_or_raise(store, fv, ebd_code), max_routes=max_routes)
+    except GraphUnavailableError as exc:
+        return exc
+    except Exception as exc:  # whatever rebdhuhn raises on a graph means "no outcomes"
+        return GraphUnavailableError(f"{type(exc).__name__}: {exc}")
 
 
 def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
@@ -56,9 +62,22 @@ def explain(
     """
     The outcomes of the EBD as explained by rebdhuhn. Raises GraphUnavailableError if no graph can be built, and the
     errors of EbdStore.get (ValueError, UnknownEbdError) for invalid or unknown codes. Results without `assume` are
-    cached; with `assume` they are computed on every call (the graph is cached either way).
+    cached; with `assume` they are computed on every call (the graph is cached either way). Without `assume` any
+    failure of rebdhuhn becomes GraphUnavailableError; with `assume` a ValueError (unknown step or not a decision step)
+    propagates and other failures become GraphUnavailableError.
+
+    The result may be shared with the cache: callers must not mutate it.
     """
     code = normalize_ebd_code(ebd_code)
     if assume:
-        return explain_outcomes(_graph_or_raise(store, fv, code), max_routes=max_routes, assume=assume)
-    return _explain_cached(store, fv, code, max_routes)
+        graph = _graph_or_raise(store, fv, code)
+        try:
+            return explain_outcomes(graph, max_routes=max_routes, assume=assume)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise GraphUnavailableError(f"{type(exc).__name__}: {exc}") from exc
+    result = _explain_cached(store, fv, code, max_routes)
+    if isinstance(result, GraphUnavailableError):
+        raise GraphUnavailableError(result.reason)
+    return result

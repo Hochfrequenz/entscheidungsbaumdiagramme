@@ -10,9 +10,12 @@ from rebdhuhn.outcomes import EbdOutcomes, OutcomeExplanation
 from ebd_mcp.format_versions import UnknownFormatVersionError
 from ebd_mcp.outcomes import GraphUnavailableError, explain
 from ebd_mcp.responses import (
+    AssumedAnswer,
     CertainStep,
     EbdBrief,
     EbdListResponse,
+    ExplainOutcome,
+    ExplainResponse,
     FormatVersionEntry,
     FormatVersionsResponse,
     GetEbdResponse,
@@ -23,6 +26,7 @@ from ebd_mcp.responses import (
     StepAnswer,
     StepSubRow,
     ToolError,
+    UnreachableStep,
 )
 from ebd_mcp.store import EbdStore, UnknownEbdError
 
@@ -446,7 +450,7 @@ def get_result_code(
         else:
             questions = {step.step_number: step.question for step in outcomes.steps}
             routes, truncated, route_hints = _routes(explanation, questions, min(max(max_routes, 0), _MAX_ROUTES))
-            response.notes = explanation.notes
+            response.notes = list(explanation.notes)
             response.has_subsequent_steps = explanation.has_subsequent_steps
             response.certain_steps = [
                 CertainStep(
@@ -468,3 +472,160 @@ def get_result_code(
     if any(_CONDITION_PATTERN.search(f"{o.question} {o.note or ''}") for o in occurrences):
         response.hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
     return response
+
+
+def _decision_steps(table: EbdTable) -> list[str]:
+    """Step numbers with a real Ja/Nein decision, sorted numerically."""
+    steps = [
+        _step_key(row.step_number)
+        for row in table.rows
+        if {s.check_result.result for s in row.sub_rows} >= {True, False}
+    ]
+    return sorted(dict.fromkeys(steps), key=lambda s: (_numeric(s), s))
+
+
+def _invalid_assume(fv: str, message: str, candidates: list[str]) -> ToolError:
+    return ToolError(
+        error="invalid_assume",
+        message=message,
+        hints=["candidates lists the decision steps (Ja/Nein) of this EBD; assume maps a step number to true/false."],
+        candidates=candidates,
+        format_version=fv,
+    )
+
+
+def _normalize_assume(fv: str, table: EbdTable, assume: dict[str, bool] | None) -> dict[str, bool] | ToolError:
+    """Assumed answers keyed by normalized step number, or invalid_assume for non-bool values and non-decision steps."""
+    candidates = _decision_steps(table)
+    normalized: dict[str, bool] = {}
+    for key, value in (assume or {}).items():
+        step = _step_key(key)
+        if not isinstance(value, bool):
+            return _invalid_assume(fv, f"assume[{step!r}] must be true or false, got {value!r}.", candidates)
+        normalized[step] = value
+    unknown = [k for k in normalized if k not in candidates]
+    if unknown:
+        message = f"Not a decision step of {table.metadata.ebd_code} ({fv}): {', '.join(unknown)}."
+        return _invalid_assume(fv, message, candidates)
+    return normalized
+
+
+def _resolve_table(
+    store: EbdStore, today: date, ebd_code: str, format_version: str | None, what: str
+) -> tuple[str, EbdTable] | ToolError:
+    """Format version and table with rows, or the ToolError (unknown version/EBD, no table)."""
+    fv = _resolve_fv(store, today, format_version)
+    if isinstance(fv, ToolError):
+        return fv
+    table = _get_table(store, fv, ebd_code)
+    if isinstance(table, ToolError):
+        return table
+    meta = table.metadata
+    if not table.rows:
+        remark = f" Remark: {meta.remark}" if meta.remark else ""
+        return ToolError(
+            error="no_table",
+            message=f"{meta.ebd_code} ({fv}) has no decision table and therefore no {what}.{remark}",
+            hints=["Use get_ebd to see the EBD and its remark."],
+            format_version=fv,
+        )
+    return fv, table
+
+
+def _explain_or_error(store: EbdStore, fv: str, table: EbdTable, assume: dict[str, bool]) -> EbdOutcomes | ToolError:
+    code = table.metadata.ebd_code
+    try:
+        return explain(store, fv, code, assume=assume or None)
+    except GraphUnavailableError as exc:
+        return ToolError(
+            error="graph_unavailable",
+            message=f"Outcomes of {code} ({fv}) cannot be computed: {exc.reason}",
+            hints=["Use get_ebd to read the table itself."],
+            format_version=fv,
+        )
+    except ValueError as exc:
+        return _invalid_assume(fv, str(exc), _decision_steps(table))
+
+
+def _explain_outcome(outcome: OutcomeExplanation, questions: dict[str, str]) -> ExplainOutcome:
+    return ExplainOutcome(
+        key=outcome.key,
+        result_code=outcome.result_code,
+        route_count=outcome.route_count,
+        reachable=outcome.route_count != 0,
+        certain_steps=[
+            CertainStep(
+                step_number=p.step_number,
+                question=questions.get(p.step_number),
+                answers=["ja" if a else "nein" for a in p.answers],
+            )
+            for p in outcome.certain_steps
+        ],
+    )
+
+
+def explain_ebd_outcomes(
+    store: EbdStore,
+    today: date,
+    ebd_code: str,
+    assume: dict[str, bool] | None = None,
+    format_version: str | None = None,
+    result_codes: list[str] | None = None,
+) -> ExplainResponse | ToolError:
+    """What-if: which outcomes of an EBD remain reachable if the answers of some decision steps are assumed."""
+    resolved = _resolve_table(store, today, ebd_code, format_version, "outcomes")
+    if isinstance(resolved, ToolError):
+        return resolved
+    fv, table = resolved
+    normalized = _normalize_assume(fv, table, assume)
+    if isinstance(normalized, ToolError):
+        return normalized
+    outcomes = _explain_or_error(store, fv, table, normalized)
+    if isinstance(outcomes, ToolError):
+        return outcomes
+    questions = {step.step_number: step.question for step in outcomes.steps}
+    selected = list(outcomes.outcomes)
+    ignored: list[str] = []
+    if result_codes:
+        wanted = {c.strip().upper() for c in result_codes}
+        present = {o.result_code.upper() for o in outcomes.outcomes if o.result_code}
+        selected = [o for o in selected if o.result_code is not None and o.result_code.upper() in wanted]
+        ignored = sorted(wanted - present)
+        if not selected:
+            return ToolError(
+                error="unknown_result_code",
+                message=f"None of {', '.join(sorted(wanted))} occurs in {table.metadata.ebd_code} ({fv}).",
+                hints=["candidates lists all result codes of this EBD."],
+                candidates=_result_codes(table),
+                format_version=fv,
+            )
+    hints = _future_hints(store, today, fv)
+    hints.append("Routes to an outcome (full paths): get_result_code.")
+    if any(o.route_count is None for o in selected):
+        hints.append("route_count null: routes can loop (e.g. repeated checks); such outcomes count as reachable.")
+    if outcomes.has_wildcard_outcome:
+        hints.append(
+            f"This EBD has the wildcard outcome {_WILDCARD}: it stands for a concrete code named in the notes "
+            f"(get_result_code with result_code='{_WILDCARD}')."
+        )
+    if ignored:
+        hints.append(f"Not in this EBD (ignored): {', '.join(ignored)}.")
+    return ExplainResponse(
+        format_version=fv,
+        ebd=_brief(table),
+        assumed_answers=[
+            AssumedAnswer(
+                step_number=a.step_number,
+                question=questions.get(a.step_number),
+                answer="ja" if a.answer else "nein",
+            )
+            for a in outcomes.assumed_answers
+        ],
+        unreachable_steps=[
+            UnreachableStep(step_number=s, question=questions.get(s)) for s in outcomes.unreachable_steps
+        ],
+        outcomes=[_explain_outcome(o, questions) for o in selected],
+        has_wildcard_outcome=outcomes.has_wildcard_outcome,
+        hints=hints,
+        source=_source(store, fv, table, list(normalized)),
+    )
