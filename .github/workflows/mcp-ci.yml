@@ -4,6 +4,7 @@ on:
   # Callable so the MCP release pipeline can gate publishing on the SAME checks.
   workflow_call:
   push:
+    branches: [main]
     paths:
       - "mcp/**"
       - ".github/workflows/mcp-ci.yml"
