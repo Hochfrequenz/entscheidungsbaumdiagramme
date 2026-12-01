@@ -49,6 +49,7 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                                  | -            |
 | `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -            |
+| `MCP_AUTH_DISABLED`         | `true`: `/mcp` ohne Authentifizierung (nur lokal; zusammen mit der Auth0-Konfiguration ein Fehler)                   | `false`      |
 | `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                               | Audience     |
 | `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`       |
 | `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)                           | `/app/data`  |
@@ -56,8 +57,9 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 | `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer         |
 | `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion |
 
-Auth ist nur aktiv, wenn **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sind.
-Ist keine gesetzt, läuft `/mcp` ohne Authentifizierung (nur lokal!). Ist genau eine gesetzt, startet der Server nicht.
+Auth ist Pflicht: Es müssen **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sein.
+Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Fehlt beides, ist genau eine der beiden Auth0-Variablen gesetzt oder ist die Auth0-Konfiguration zusammen mit `MCP_AUTH_DISABLED=true` gesetzt, startet der Server nicht.
+Das weicht bewusst von `ahbicht-functions` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
 
 Die Audience bestimmt zusätzlich die erlaubte Host-Angabe für `/mcp` (Host-/Origin-Guard) und die `resource` in den Protected-Resource-Metadaten.
 Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleich Prod).
@@ -65,11 +67,11 @@ Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleic
 ## Lokal starten
 
 Voraussetzung: [uv](https://docs.astral.sh/uv/) und das Daten-Submodule (`git submodule update --init mcp/data`).
-`.python-version` pinnt für Entwicklung und CI die niedrigste unterstützte Python-Version (3.12); das Image läuft auf Python 3.15.
+`.python-version` pinnt für Entwicklung und CI die niedrigste unterstützte Python-Version (3.12); das Image läuft ebenfalls auf Python 3.12.
 
 ```sh
 cd mcp
-EBD_DATA_DIR=./data uv run uvicorn ebd_mcp.server:create_app --factory --port 8000
+MCP_AUTH_DISABLED=true EBD_DATA_DIR=./data uv run uvicorn ebd_mcp.server:create_app --factory --port 8000
 # MCP unter http://localhost:8000/mcp (ohne Auth), Health unter http://localhost:8000/healthz
 ```
 
@@ -77,7 +79,7 @@ Als Container (Build-Kontext ist `mcp/`):
 
 ```sh
 docker build mcp -t ebd-mcp --build-arg VERSION=0.0.0-dev
-docker run --rm -p 8000:8000 ebd-mcp
+docker run --rm -p 8000:8000 -e MCP_AUTH_DISABLED=true ebd-mcp
 ```
 
 ## Tests und Qualität

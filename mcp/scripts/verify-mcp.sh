@@ -69,7 +69,7 @@ case "$status" in
     ;;
   200)
     ok "POST /mcp initialize -> 200 (endpoint is live)"
-    note "auth appears DISABLED (no MCP_AUTH0_* set) -- fine for local/dev, NOT for prod"
+    note "auth appears DISABLED (MCP_AUTH_DISABLED=true) -- fine for local/dev, NOT for prod"
     ;;
   "")
     bad "no HTTP status from ${BASE}/mcp -- is the app deployed and up?"

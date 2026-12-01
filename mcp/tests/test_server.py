@@ -39,13 +39,23 @@ _INITIALIZE = {
 
 
 def _clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for var in ("MCP_AUTH0_ISSUER_BASE_URL", "MCP_AUTH0_AUDIENCE", "MCP_RESOURCE", "MCP_ENABLE", "EBD_DATA_DIR"):
+    for var in (
+        "MCP_AUTH0_ISSUER_BASE_URL",
+        "MCP_AUTH0_AUDIENCE",
+        "MCP_RESOURCE",
+        "MCP_ENABLE",
+        "MCP_AUTH_DISABLED",
+        "EBD_DATA_DIR",
+    ):
         monkeypatch.delenv(var, raising=False)
+    # a local mcp/.env must never leak into the tests
+    monkeypatch.setitem(McpSettings.model_config, "env_file", None)
 
 
 @pytest.fixture
 def no_auth_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
     _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     monkeypatch.setenv("EBD_DATA_DIR", str(fixture_data_dir))
 
 
@@ -283,9 +293,28 @@ def test_every_tool_reports_tool_errors_as_is_error(
 # --- settings (1:1 from ahbicht-functions) -------------------------------------------------------------------------
 
 
-def test_auth_disabled_without_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_auth_disabled_explicitly(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     assert McpSettings().auth_enabled is False
+
+
+def test_missing_auth_config_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    with pytest.raises(ValueError, match="MCP auth is not configured") as exc_info:
+        McpSettings()
+    assert "MCP_AUTH0_ISSUER_BASE_URL" in str(exc_info.value)
+    assert "MCP_AUTH0_AUDIENCE" in str(exc_info.value)
+    assert "MCP_AUTH_DISABLED=true" in str(exc_info.value)
+
+
+def test_auth_configured_and_disabled_is_contradictory(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de/")
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
+    with pytest.raises(ValueError, match="MCP_AUTH_DISABLED=true"):
+        McpSettings()
 
 
 def test_auth_enabled_when_issuer_and_audience_set(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,6 +353,7 @@ def test_audience_must_end_in_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_ebd_data_dir_default_and_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     assert McpSettings().ebd_data_dir == Path("/app/data")
     monkeypatch.setenv("EBD_DATA_DIR", str(tmp_path))
     assert McpSettings().ebd_data_dir == tmp_path
@@ -335,8 +365,16 @@ def test_create_app_propagates_partial_config(no_auth_env: None, monkeypatch: py
         create_app()
 
 
+def test_create_app_requires_auth_config(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("EBD_DATA_DIR", str(fixture_data_dir))
+    with pytest.raises(ValueError, match="MCP auth is not configured"):
+        create_app()
+
+
 def test_create_app_fails_fast_without_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     monkeypatch.setenv("EBD_DATA_DIR", str(tmp_path))
     with pytest.raises(RuntimeError, match=r"format_versions.json"):
         create_app()

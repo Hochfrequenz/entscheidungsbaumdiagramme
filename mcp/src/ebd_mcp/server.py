@@ -152,7 +152,7 @@ def _build_auth(settings: McpSettings) -> AuthProvider | None:
     ``iss``/``aud``/``exp``) and advertise the tenant as the authorization server (RFC 9728).
     """
     if not settings.auth_enabled:
-        _logger.warning("MCP auth is DISABLED (MCP_AUTH0_* not configured) -- do not do this in prod")
+        _logger.warning("MCP auth is DISABLED (MCP_AUTH_DISABLED=true) -- do not do this in prod")
         return None
     verifier = JWTVerifier(
         jwks_uri=settings.jwks_uri,
