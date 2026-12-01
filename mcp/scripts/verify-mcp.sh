@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Verify the /mcp endpoint of an ebd-mcp deployment.
 #
-# Checks (mirroring Hochfrequenz/ahb-tabellen's verify-mcp):
-#   1. the MCP endpoint answers at /mcp
+# Checks (mirroring Hochfrequenz/ahbicht-functions' verify-mcp):
+#   1. the MCP endpoint answers an MCP `initialize` request at /mcp
 #   2. when auth is ON: RFC 9728 Protected Resource Metadata is public at
 #      /.well-known/oauth-protected-resource/mcp and points at the Auth0 tenant
 #   3. when auth is ON: an unauthenticated call is rejected with 401 +
@@ -33,11 +33,13 @@ bad() {
 
 echo "== verifying MCP at ${BASE}/mcp =="
 
-# 1. unauthenticated POST /mcp
+# 1. unauthenticated POST /mcp with an MCP `initialize` request
+#    (a bare tools/list without an initialized session is rejected with 400 when auth is off)
+initialize='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"verify-mcp","version":"1.0"}}}'
 resp="$(curl -si -X POST "${BASE}/mcp" \
   -H 'content-type: application/json' \
   -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true)"
+  -d "$initialize" || true)"
 status="$(printf '%s' "$resp" | sed -n '1s/.* \([0-9]\{3\}\).*/\1/p')"
 www_auth="$(printf '%s' "$resp" | grep -i '^www-authenticate:' || true)"
 
@@ -65,8 +67,8 @@ case "$status" in
       note "got: ${prm:-<none>}"
     fi
     ;;
-  200 | 202)
-    ok "POST /mcp -> ${status} (endpoint is live)"
+  200)
+    ok "POST /mcp initialize -> 200 (endpoint is live)"
     note "auth appears DISABLED (no MCP_AUTH0_* set) -- fine for local/dev, NOT for prod"
     ;;
   "")
