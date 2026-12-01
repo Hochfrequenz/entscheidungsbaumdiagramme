@@ -1,0 +1,322 @@
+"""Tests for the FastMCP server: tool registration, settings, Auth0 resource-server auth, health route."""
+
+import asyncio
+import json
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastmcp import Client, FastMCP
+from fastmcp.server.auth import JWTVerifier
+from starlette.testclient import TestClient
+
+from ebd_mcp.server import TOOL_NAMES, build_mcp, create_app
+from ebd_mcp.settings import McpSettings
+from ebd_mcp.store import EbdStore
+
+_ISSUER = "https://auth.example/"
+_AUDIENCE = "https://ebd.test/mcp"
+_KID = "test-key"
+_MCP_HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
+_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "pytest", "version": "1.0"},
+    },
+}
+
+
+def _clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("MCP_AUTH0_ISSUER_BASE_URL", "MCP_AUTH0_AUDIENCE", "MCP_RESOURCE", "MCP_ENABLE", "EBD_DATA_DIR"):
+        monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture
+def no_auth_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("EBD_DATA_DIR", str(fixture_data_dir))
+
+
+@pytest.fixture
+def auth_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("EBD_DATA_DIR", str(fixture_data_dir))
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.example")  # normalized to trailing slash
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", _AUDIENCE)
+
+
+@pytest.fixture(scope="module")
+def private_key() -> rsa.RSAPrivateKey:
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture
+def jwks(monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey) -> list[str]:
+    """Serve a JWKS with our public key instead of fetching it from Auth0; records the requested URIs."""
+    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+    public_jwk.update({"kid": _KID, "use": "sig", "alg": "RS256"})
+    fetched: list[str] = []
+
+    async def fake_fetch(self: JWTVerifier) -> dict[str, Any]:
+        assert self.jwks_uri is not None
+        fetched.append(self.jwks_uri)
+        return {"keys": [public_jwk]}
+
+    monkeypatch.setattr(JWTVerifier, "_fetch_jwks", fake_fetch)
+    return fetched
+
+
+def _token(private_key: rsa.RSAPrivateKey, **overrides: Any) -> str:
+    now = int(time.time())
+    claims = {"iss": _ISSUER, "aud": _AUDIENCE, "sub": "tester", "iat": now, "exp": now + 3600, **overrides}
+    return jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": _KID})
+
+
+@pytest.fixture
+def mcp_no_auth(no_auth_env: None, fixture_data_dir: Path) -> FastMCP:  # noqa: ARG001
+    return build_mcp(EbdStore.load(fixture_data_dir), McpSettings())
+
+
+@pytest.fixture
+def auth_client(auth_env: None) -> Iterator[TestClient]:  # noqa: ARG001
+    with TestClient(create_app(), base_url="https://ebd.test") as client:
+        yield client
+
+
+# --- tool registration -------------------------------------------------------------------------------------------
+
+
+def test_tool_names(mcp_no_auth: FastMCP) -> None:
+    tools = asyncio.run(mcp_no_auth.list_tools())
+    assert {t.name for t in tools} == TOOL_NAMES
+
+
+def test_all_tools_are_read_only(mcp_no_auth: FastMCP) -> None:
+    tools = asyncio.run(mcp_no_auth.list_tools())
+    for tool in tools:
+        assert tool.annotations is not None
+        assert tool.annotations.read_only_hint is True, tool.name
+
+
+def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    for name, tool in tools.items():
+        assert tool.description, name
+        if name != "list_format_versions":
+            assert "current" in tool.description, name  # default-FV rule
+    assert "view=full" in (tools["get_ebd"].description or "")
+    for name in ("get_ebd", "get_result_code", "search_ebds"):
+        assert "ahbicht-functions" in (tools[name].description or ""), name
+    assert "get_ahb" in (tools["find_ebds_by_pruefidentifikator"].description or "")
+    assert '{"17": false}' in (tools["explain_ebd_outcomes"].description or "")
+
+
+def test_parameters_have_descriptions(mcp_no_auth: FastMCP) -> None:
+    for tool in asyncio.run(mcp_no_auth.list_tools()):
+        for param, schema in tool.parameters.get("properties", {}).items():
+            assert schema.get("description"), f"{tool.name}.{param}"
+
+
+# --- in-memory client, auth disabled -------------------------------------------------------------------------------
+
+
+async def _call(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> str:
+    async with Client(mcp) as client:
+        result = await client.call_tool(tool, arguments)
+    assert not result.is_error, result
+    return json.dumps(result.structured_content, ensure_ascii=False)
+
+
+def test_get_result_code_via_client(mcp_no_auth: FastMCP) -> None:
+    text = asyncio.run(
+        _call(
+            mcp_no_auth,
+            "get_result_code",
+            {"ebd_code": "E_0622", "result_code": "A04", "format_version": "FV2610"},
+        )
+    )
+    assert "Falscher Prozess" in text
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        pytest.param("list_format_versions", {}, "FV2610", id="list_format_versions"),
+        pytest.param("list_ebds", {"format_version": "FV2610", "role": "NB", "limit": 2}, "E_0", id="list_ebds"),
+        pytest.param(
+            "find_ebds_by_pruefidentifikator",
+            {"pruefidentifikator": "55003", "format_version": "FV2610"},
+            "55003",
+            id="find_ebds_by_pruefidentifikator",
+        ),
+        pytest.param("search_ebds", {"query": "Anmeldung", "format_version": "FV2610"}, "E_0622", id="search_ebds"),
+        pytest.param(
+            "get_ebd",
+            {"ebd_code": "E_0622", "format_version": "FV2610", "view": "step", "step_number": "50"},
+            '"step_number": "50"',
+            id="get_ebd",
+        ),
+        pytest.param(
+            "explain_ebd_outcomes",
+            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"10": False}},
+            "assumed_answers",
+            id="explain_ebd_outcomes",
+        ),
+    ],
+)
+def test_every_tool_is_wired(mcp_no_auth: FastMCP, tool: str, arguments: dict[str, Any], expected: str) -> None:
+    assert expected in asyncio.run(_call(mcp_no_auth, tool, arguments))
+
+
+def test_tool_error_is_returned_not_raised(mcp_no_auth: FastMCP) -> None:
+    text = asyncio.run(_call(mcp_no_auth, "get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}))
+    assert "unknown_ebd" in text
+    assert "hints" in text
+
+
+# --- settings (1:1 from ahbicht-functions) -------------------------------------------------------------------------
+
+
+def test_auth_disabled_without_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    assert McpSettings().auth_enabled is False
+
+
+def test_auth_enabled_when_issuer_and_audience_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de/")
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
+    settings = McpSettings()
+    assert settings.auth_enabled is True
+    assert settings.issuer == "https://auth.hochfrequenz.de/"
+    assert settings.jwks_uri == "https://auth.hochfrequenz.de/.well-known/jwks.json"
+    assert settings.base_url == "https://ebd.hochfrequenz.app"
+    assert settings.resource_uri == "https://ebd.hochfrequenz.app/mcp"
+
+
+def test_issuer_is_normalized_with_trailing_slash(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de")
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
+    assert McpSettings().issuer == "https://auth.hochfrequenz.de/"
+
+
+def test_partial_auth_config_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
+    with pytest.raises(ValueError, match="partially configured"):
+        McpSettings()
+
+
+def test_audience_must_end_in_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de/")
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp/")  # trailing slash
+    with pytest.raises(ValueError, match="ending in exactly '/mcp'"):
+        McpSettings()
+
+
+def test_ebd_data_dir_default_and_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _clear_env(monkeypatch)
+    assert McpSettings().ebd_data_dir == Path("/app/data")
+    monkeypatch.setenv("EBD_DATA_DIR", str(tmp_path))
+    assert McpSettings().ebd_data_dir == tmp_path
+
+
+def test_create_app_propagates_partial_config(no_auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de/")
+    with pytest.raises(ValueError, match="partially configured"):
+        create_app()
+
+
+def test_create_app_fails_fast_without_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("EBD_DATA_DIR", str(tmp_path))
+    with pytest.raises(RuntimeError, match=r"format_versions.json"):
+        create_app()
+
+
+# --- HTTP app: auth on ---------------------------------------------------------------------------------------------
+
+
+def test_post_mcp_without_token_is_401(auth_client: TestClient) -> None:
+    response = auth_client.post("/mcp", headers=_MCP_HEADERS, json=_INITIALIZE)
+    assert response.status_code == 401
+    assert "resource_metadata=" in response.headers.get("www-authenticate", "")
+
+
+def test_protected_resource_metadata(auth_client: TestClient) -> None:
+    response = auth_client.get("/.well-known/oauth-protected-resource/mcp")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["authorization_servers"] == [_ISSUER]
+    assert body["resource"] == _AUDIENCE
+
+
+def test_cross_origin_client_is_not_blocked_by_origin_guard(auth_client: TestClient) -> None:
+    response = auth_client.post("/mcp", headers={**_MCP_HEADERS, "origin": "https://claude.ai"}, json=_INITIALIZE)
+    assert response.status_code == 401  # reaches auth, not 403 Forbidden Origin
+
+
+def test_foreign_host_is_rejected_by_host_guard(auth_client: TestClient) -> None:
+    response = auth_client.post("/mcp", headers={**_MCP_HEADERS, "host": "evil.example"}, json=_INITIALIZE)
+    assert response.status_code == 421
+
+
+def test_valid_token_is_accepted(auth_client: TestClient, jwks: list[str], private_key: rsa.RSAPrivateKey) -> None:
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {_token(private_key)}"}
+    response = auth_client.post("/mcp", headers=headers, json=_INITIALIZE)
+    assert response.status_code == 200, response.text
+    assert "mcp-session-id" in response.headers
+    assert jwks == ["https://auth.example/.well-known/jwks.json"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"exp": int(time.time()) - 60}, id="expired"),
+        pytest.param({"aud": "https://other.test/mcp"}, id="wrong-audience"),
+        pytest.param({"iss": "https://evil.example/"}, id="wrong-issuer"),
+    ],
+)
+def test_invalid_token_is_401(
+    auth_client: TestClient,
+    jwks: list[str],  # noqa: ARG001
+    private_key: rsa.RSAPrivateKey,
+    overrides: dict[str, Any],
+) -> None:
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {_token(private_key, **overrides)}"}
+    assert auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+
+
+def test_healthz_with_auth_needs_no_token(auth_client: TestClient) -> None:
+    response = auth_client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert "data_commit" in response.json()
+
+
+# --- HTTP app: auth off / MCP disabled -----------------------------------------------------------------------------
+
+
+def test_healthz_and_mcp_without_auth(no_auth_env: None) -> None:  # noqa: ARG001
+    with TestClient(create_app()) as client:
+        health = client.get("/healthz")
+        assert health.status_code == 200
+        assert health.json()["status"] == "ok"
+        assert client.post("/mcp", headers=_MCP_HEADERS, json=_INITIALIZE).status_code == 200
+
+
+def test_mcp_disabled_serves_only_healthz(no_auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_ENABLE", "false")
+    with TestClient(create_app()) as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.post("/mcp", headers=_MCP_HEADERS, json=_INITIALIZE).status_code == 404

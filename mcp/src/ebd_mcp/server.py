@@ -1,0 +1,303 @@
+"""
+FastMCP server exposing the read-only EBD tools over streamable HTTP at ``/mcp``.
+
+Run with ``uvicorn ebd_mcp.server:create_app --factory``.
+
+Design:
+  * read-only -- every tool is a thin wrapper around a plain function in :mod:`ebd_mcp.tools` and carries
+    ``readOnlyHint=True``; there are no writing tools.
+  * tools return the pydantic response model *or* a :class:`~ebd_mcp.responses.ToolError` (returned, not
+    raised), so the agent sees the hints/candidates. FastMCP wraps the union output in ``{"result": ...}``
+    in ``structuredContent``; the text content is the plain JSON of the model.
+  * ``today`` is evaluated per call (:func:`~ebd_mcp.format_versions.today_berlin`), so the default
+    ``current`` format version switches at midnight Europe/Berlin without a restart.
+  * auth -- Auth0 OAuth 2.1 *resource server* exactly like ``Hochfrequenz/ahbicht-functions``
+    (see :mod:`ebd_mcp.settings`); optional in dev.
+"""
+
+import logging
+from typing import TYPE_CHECKING, Annotated, Literal
+from urllib.parse import urlsplit
+
+from fastmcp import FastMCP
+from fastmcp.server.auth import AuthProvider, JWTVerifier, RemoteAuthProvider
+from fastmcp.server.http import HostOriginGuardMiddleware
+from mcp.types import ToolAnnotations
+from pydantic import AnyHttpUrl, Field
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from ebd_mcp import tools
+from ebd_mcp.format_versions import today_berlin
+from ebd_mcp.responses import (
+    EbdListResponse,
+    ExplainResponse,
+    FormatVersionsResponse,
+    GetEbdResponse,
+    PidResponse,
+    ResultCodeResponse,
+    SearchResponse,
+    ToolError,
+)
+from ebd_mcp.settings import McpSettings
+from ebd_mcp.store import EbdStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from starlette.requests import Request
+
+_logger = logging.getLogger(__name__)
+
+MCP_PATH = "/mcp"
+
+TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "list_format_versions",
+        "list_ebds",
+        "find_ebds_by_pruefidentifikator",
+        "search_ebds",
+        "get_result_code",
+        "get_ebd",
+        "explain_ebd_outcomes",
+    }
+)
+
+_READ_ONLY = ToolAnnotations(read_only_hint=True)  # serialized as readOnlyHint
+
+_INSTRUCTIONS = (
+    "Entscheidungsbaumdiagramme (EBD) des BDEW, maschinenlesbar, nur lesend. "
+    "Einstieg: Prüfidentifikator bekannt → find_ebds_by_pruefidentifikator; sonst search_ebds oder list_ebds. "
+    "Konkreter Ergebnis-Code (z.B. A04) → get_result_code; Überblick → get_ebd (view=summary); "
+    "Was-wäre-wenn → explain_ebd_outcomes. "
+    "Ohne format_version gilt die heute (Europe/Berlin) gültige FV ('current'), nicht die neueste; "
+    "jede Antwort nennt die verwendete FV und die Quelle."
+)
+
+# shared description snippets (German, concise)
+_FV_RULE = (
+    " Ohne format_version gilt 'current' = die heute (Europe/Berlin) gültige FV, nicht die neueste;"
+    " die Antwort nennt die verwendete FV."
+)
+_CONDITION_HINT = " Bedingungen in eckigen Klammern wie [931] → ahbicht-functions MCP."
+
+FormatVersionParam = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Formatversion: 'FVxxxx' (z.B. FV2610), 'current' oder ISO-Datum 'YYYY-MM-DD' (FV, die an dem Tag gilt). "
+            "Default: current (heute gültige FV, nicht latest)."
+        )
+    ),
+]
+EbdCodeParam = Annotated[str, Field(description="EBD-Kennung, z.B. 'E_0622' (auch 'E0622', 'e 622').")]
+ChapterParam = Annotated[
+    str | None, Field(description="Filter Kapitel (Teilstring, ohne Groß-/Kleinschreibung), z.B. 'GPKE'.")
+]
+RoleParam = Annotated[str | None, Field(description="Filter Rolle (exakt, ohne Groß-/Kleinschreibung), z.B. 'NB'.")]
+LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20).")]
+
+
+def _build_auth(settings: McpSettings) -> AuthProvider | None:
+    """
+    Build an OAuth 2.1 resource-server auth provider, or ``None`` when auth is off.
+
+    Mirrors ``Hochfrequenz/ahbicht-functions``: we only *validate* Auth0-issued bearer JWTs (JWKS/RS256,
+    ``iss``/``aud``/``exp``) and advertise the tenant as the authorization server (RFC 9728).
+    """
+    if not settings.auth_enabled:
+        _logger.warning("MCP auth is DISABLED (MCP_AUTH0_* not configured) -- do not do this in prod")
+        return None
+    verifier = JWTVerifier(
+        jwks_uri=settings.jwks_uri,
+        issuer=settings.issuer,
+        audience=settings.mcp_auth0_audience,
+    )
+    return RemoteAuthProvider(
+        token_verifier=verifier,
+        authorization_servers=[AnyHttpUrl(settings.issuer)],
+        # host root so the PRM lands at <root>/.well-known/oauth-protected-resource/mcp
+        base_url=settings.base_url,
+    )
+
+
+def _health_response(store: EbdStore) -> JSONResponse:
+    return JSONResponse(
+        {"status": "ok", "data_commit": store.data_info.commit, "data_date": store.data_info.date},
+    )
+
+
+def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
+    """The FastMCP server with all read-only EBD tools, auth (if configured) and ``GET /healthz``."""
+    mcp = FastMCP(name="EBD MCP", instructions=_INSTRUCTIONS, auth=_build_auth(settings))
+
+    @mcp.tool(
+        name="list_format_versions",
+        annotations=_READ_ONLY,
+        description=(
+            "Alle bekannten Formatversionen (FV) mit valid_from; markiert 'current' (heute gültig, Europe/Berlin, "
+            "Default aller anderen Tools) und 'latest' (neueste bekannte)."
+        ),
+    )
+    def list_format_versions() -> FormatVersionsResponse:
+        return tools.list_format_versions(store, today_berlin())
+
+    @mcp.tool(
+        name="list_ebds",
+        annotations=_READ_ONLY,
+        description=(
+            "EBDs einer FV kompakt auflisten (Kennung, Name, Kapitel, Abschnitt, Rolle, Schrittanzahl), "
+            "filterbar nach Kapitel und Rolle, paginiert (truncated/total)." + _FV_RULE
+        ),
+    )
+    def list_ebds(
+        format_version: FormatVersionParam = None,
+        chapter: ChapterParam = None,
+        role: RoleParam = None,
+        limit: LimitParam = 20,
+        offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).")] = 0,
+    ) -> EbdListResponse | ToolError:
+        return tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset)
+
+    @mcp.tool(
+        name="find_ebds_by_pruefidentifikator",
+        annotations=_READ_ONLY,
+        description=(
+            "Alle EBDs zu einem Prüfidentifikator (PID, z.B. 55003) mit Kurz-Metadaten. Ohne PID-Zuordnung "
+            "→ search_ebds. Welche PID ein Prozess hat bzw. was eine PID enthält → ahb-tabellen MCP (get_ahb)."
+            + _FV_RULE
+        ),
+    )
+    def find_ebds_by_pruefidentifikator(
+        pruefidentifikator: Annotated[str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.")],
+        format_version: FormatVersionParam = None,
+    ) -> PidResponse | ToolError:
+        return tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version)
+
+    @mcp.tool(
+        name="search_ebds",
+        annotations=_READ_ONLY,
+        description=(
+            "Volltextsuche über Name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, Hinweise und "
+            "Mehrschritt-Anweisungen; alle Wörter müssen in einem EBD vorkommen. Liefert Treffer-Snippets, keine "
+            "Volldokumente. Fallback, wenn keine PID bekannt ist." + _CONDITION_HINT + _FV_RULE
+        ),
+    )
+    def search_ebds(
+        query: Annotated[str, Field(description="Suchwörter, z.B. 'Anmeldung ablehnbar'.")],
+        format_version: FormatVersionParam = None,
+        chapter: ChapterParam = None,
+        role: RoleParam = None,
+        limit: LimitParam = 20,
+    ) -> SearchResponse | ToolError:
+        return tools.search_ebds(store, today_berlin(), query, format_version, chapter, role, limit)
+
+    @mcp.tool(
+        name="get_result_code",
+        annotations=_READ_ONLY,
+        description=(
+            "Gezielter Lookup 'Code X in EBD Y': alle Vorkommen eines Ergebnis-Codes (z.B. A04) mit Prüffrage, "
+            "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt)."
+            + _CONDITION_HINT
+            + _FV_RULE
+        ),
+    )
+    def get_result_code(
+        ebd_code: EbdCodeParam,
+        result_code: Annotated[str, Field(description="Ergebnis-Code, z.B. 'A04'.")],
+        format_version: FormatVersionParam = None,
+        max_routes: Annotated[int, Field(description="Maximale Anzahl Pfade je Vorkommen (Default 5).")] = 5,
+    ) -> ResultCodeResponse | ToolError:
+        return tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes)
+
+    @mcp.tool(
+        name="get_ebd",
+        annotations=_READ_ONLY,
+        description=(
+            "Ein EBD abrufen. view=summary (Default): Metadaten, PIDs, Bemerkung, Schrittanzahl, alle "
+            "Ergebnis-Codes, Mehrschritt-Anweisungen; view=step: ein Schritt per step_number; "
+            "view=full nur auf ausdrücklichen Wunsch – groß." + _CONDITION_HINT + _FV_RULE  # noqa: RUF001
+        ),
+    )
+    def get_ebd(
+        ebd_code: EbdCodeParam,
+        format_version: FormatVersionParam = None,
+        view: Annotated[
+            Literal["summary", "step", "full"],
+            Field(description="summary (Default), step (braucht step_number) oder full (nur auf Wunsch, groß)."),
+        ] = "summary",
+        step_number: Annotated[str | int | None, Field(description="Schrittnummer für view=step, z.B. '50'.")] = None,
+    ) -> GetEbdResponse | ToolError:
+        return tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number)
+
+    @mcp.tool(
+        name="explain_ebd_outcomes",
+        annotations=_READ_ONLY,
+        description=(
+            "Was-wäre-wenn: welche Ergebnis-Codes bleiben erreichbar, wenn Antworten einzelner Prüfschritte "
+            'feststehen? Beispiel: explain_ebd_outcomes(ebd_code=..., assume={"17": false}) beantwortet '
+            "'Wenn ich bei Frage 17 immer Nein antworte – betrifft mich Code A05 überhaupt?'. Antwort: "  # noqa: RUF001
+            "assumed_answers, unreachable_steps, je Code route_count (0 = unerreichbar) und certain_steps; "
+            "vollständige Pfade liefert get_result_code." + _FV_RULE
+        ),
+    )
+    def explain_ebd_outcomes(
+        ebd_code: EbdCodeParam,
+        assume: Annotated[
+            dict[str, bool] | None,
+            Field(description='Angenommene Antworten je Schrittnummer, true = Ja, false = Nein, z.B. {"17": false}.'),
+        ] = None,
+        format_version: FormatVersionParam = None,
+        result_codes: Annotated[
+            list[str] | None, Field(description="Nur diese Ergebnis-Codes auswerten, z.B. ['A05'].")
+        ] = None,
+    ) -> ExplainResponse | ToolError:
+        return tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, assume, format_version, result_codes)
+
+    @mcp.custom_route("/healthz", methods=["GET"])
+    async def healthz(_request: "Request") -> JSONResponse:
+        return _health_response(store)
+
+    return mcp
+
+
+def _load_store(data_dir: "Path") -> EbdStore:
+    """Load the EBD data once at startup; fail fast with a clear message if the data dir is wrong."""
+    if not (data_dir / "format_versions.json").is_file():
+        raise RuntimeError(
+            f"No format_versions.json in EBD data directory {str(data_dir)!r}. "
+            "Set EBD_DATA_DIR to a checkout of machine-readable_entscheidungsbaumdiagramme."
+        )
+    return EbdStore.load(data_dir)
+
+
+def create_app() -> Starlette:
+    """ASGI app factory (``uvicorn ebd_mcp.server:create_app --factory``)."""
+    settings = McpSettings()
+    store = _load_store(settings.ebd_data_dir)
+    if not settings.mcp_enable:
+        _logger.info("MCP server disabled via MCP_ENABLE=false; serving only /healthz")
+
+        async def healthz(_request: "Request") -> JSONResponse:
+            return _health_response(store)
+
+        return Starlette(routes=[Route("/healthz", healthz, methods=["GET"])])
+
+    mcp = build_mcp(store, settings)
+    app = mcp.http_app(path=MCP_PATH)
+    if settings.auth_enabled:
+        # Host/Origin guard around ONLY the /mcp route (defense-in-depth against DNS rebinding): allow the
+        # canonical MCP host, but allowed_origins=["*"] -- the bearer token, not the Origin header, is the
+        # security boundary, and a strict Origin allow-list would 403 legitimate cross-origin MCP clients.
+        # Not app-wide (http_app(allowed_hosts=...)) so that /healthz and the RFC 9728 metadata stay
+        # reachable for probes that use a pod IP / internal hostname as Host.
+        for route in app.routes:
+            if isinstance(route, Route) and route.path == MCP_PATH:
+                route.app = HostOriginGuardMiddleware(
+                    route.app,
+                    allowed_hosts=[urlsplit(settings.resource_uri).netloc],
+                    allowed_origins=["*"],
+                )
+    _logger.info("MCP server available at %s (auth=%s)", MCP_PATH, "on" if settings.auth_enabled else "OFF")
+    return app
