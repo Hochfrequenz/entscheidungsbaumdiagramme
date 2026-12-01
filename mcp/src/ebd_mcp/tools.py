@@ -34,7 +34,7 @@ from ebd_mcp.search import tokenize
 from ebd_mcp.store import EbdStore, UnknownEbdError
 
 _CONDITION_PATTERN = re.compile(r"\[\d+\]")
-_LEADING_NUMBER = re.compile(r"\d+")
+_LEADING_NUMBER = re.compile(r"^\d+")
 _MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
 _WILDCARD = "A**"
 _MAX_SNIPPETS = 3
