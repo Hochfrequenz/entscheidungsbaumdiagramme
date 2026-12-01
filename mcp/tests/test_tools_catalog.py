@@ -297,6 +297,29 @@ def test_get_ebd_summary_with_assume(store: EbdStore) -> None:
     assert resp.source.step_numbers == ["10"]
 
 
+def test_get_ebd_summary_with_assume_lists_only_remaining_result_codes_and_instructions(store: EbdStore) -> None:
+    resp = _get(store, assume=_FEEDER)
+    assert resp.result_codes == resp.remaining_result_codes
+    plain = tools.get_ebd(store, TODAY, "E_0210", "FV2610")
+    assert isinstance(plain, GetEbdResponse)
+    assert plain.multi_step_instructions is not None
+    assumed = tools.get_ebd(store, TODAY, "E_0210", "FV2610", assume={"390": True})
+    assert isinstance(assumed, GetEbdResponse)
+    assert assumed.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in assumed.multi_step_instructions] == ["300"]
+
+
+def test_assumed_but_unreachable_step_gets_no_effect_hint(store: EbdStore) -> None:
+    assume = {"10": False, "50": True}
+    notice = "Step 50 is assumed but unreachable under the other assumptions; the assumption has no effect."
+    for view in ("full", "summary"):
+        resp = _get(store, view=view, assume=assume)
+        assert notice in resp.hints
+        assert not any(h.startswith("Step 50 is assumed 'ja'") for h in resp.hints)
+    full = _get(store, view="full", assume=assume)
+    assert any(h.startswith("Step 10 is assumed 'nein'; its 'ja' sub-row") for h in full.hints)
+
+
 def test_get_ebd_summary_eeg_feeder(store: EbdStore) -> None:
     feeder = _get(store, assume=_FEEDER)
     eeg = _get(store, assume=_EEG_FEEDER)

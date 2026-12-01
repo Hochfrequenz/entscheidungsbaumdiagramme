@@ -313,13 +313,25 @@ class _WhatIf:
         assumed = self.assume.get(step)
         return assumed is not None and answer is not None and answer is not assumed
 
+    def unreachable_assumption_hints(self) -> list[str]:
+        """One hint per assumed step that the other assumptions make unreachable: its assumption has no effect."""
+        unreachable = set(self.outcomes.unreachable_steps)
+        return [
+            f"Step {a.step_number} is assumed but unreachable under the other assumptions; the assumption has no "
+            "effect."
+            for a in self.outcomes.assumed_answers
+            if a.step_number in unreachable
+        ]
+
     def excluded_sub_row_hints(self) -> list[str]:
-        """One hint per assumed step: its other sub-row stays in the rows but is not taken."""
+        """One hint per reachable assumed step: its other sub-row stays in the rows but is not taken."""
+        unreachable = set(self.outcomes.unreachable_steps)
         return [
             f"Step {a.step_number} is assumed '{_ja_nein(a.answer)}'; its '{_ja_nein(not a.answer)}' sub-row is "
             "kept for completeness but not taken under the assumptions (its targets may be removed)."
             for a in self.outcomes.assumed_answers
-        ]
+            if a.step_number not in unreachable
+        ] + self.unreachable_assumption_hints()
 
     def instructions(self, table: EbdTable) -> list[MultiStepInstruction] | None:
         """The multi-step instructions whose first affected step is still reachable."""
@@ -518,6 +530,9 @@ def get_ebd(
         multi_step_instructions=table.multi_step_instructions,
     )
     if what_if is not None:
+        response.hints += what_if.unreachable_assumption_hints()
+        response.result_codes = what_if.remaining_codes
+        response.multi_step_instructions = what_if.instructions(table)
         questions = _questions(what_if.outcomes, set(what_if.assume))
         response.assumed_answers = [
             AssumedAnswerWithQuestion(
@@ -788,7 +803,7 @@ def explain_ebd_outcomes(
     store: EbdStore,
     today: date,
     ebd_code: str,
-    result_codes: list[str],
+    result_codes: list[str] | None,
     assume: dict[str, bool] | None = None,
     format_version: str | None = None,
 ) -> ExplainResponse | ToolError:

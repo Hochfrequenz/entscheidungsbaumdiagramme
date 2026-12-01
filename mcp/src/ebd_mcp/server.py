@@ -14,7 +14,7 @@ Design:
   * ``today`` is evaluated per call (:func:`~ebd_mcp.format_versions.today_berlin`), so the default
     ``current`` format version switches at midnight Europe/Berlin without a restart.
   * auth -- Auth0 OAuth 2.1 *resource server* exactly like ``Hochfrequenz/ahbicht-functions``
-    (see :mod:`ebd_mcp.settings`); optional in dev.
+    (see :mod:`ebd_mcp.settings`); mandatory unless explicitly switched off with ``MCP_AUTH_DISABLED=true``.
 """
 
 import importlib.metadata
@@ -308,12 +308,12 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     def explain_ebd_outcomes(
         ebd_code: EbdCodeParam,
         result_codes: Annotated[
-            list[str],
+            list[str] | None,  # None only so that a missing value reaches the ToolError hints
             Field(
                 description="Pflicht: 1 bis 10 Ergebnis-Codes, z.B. ['A04']. Alle Codes eines EBD: get_ebd "
                 "(view=summary)."
             ),
-        ],
+        ] = None,
         assume: AssumeParam = None,
         format_version: FormatVersionParam = None,
     ) -> ExplainResponse | ToolError:

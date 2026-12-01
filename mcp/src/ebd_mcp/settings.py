@@ -15,7 +15,6 @@ Env vars (no prefix; each field name IS its environment variable, case-insensiti
   * ``MCP_ENABLE``                 set false to serve only ``/healthz`` (no ``/mcp``)
   * ``EBD_DATA_DIR``               directory of the machine-readable EBD data (``format_versions.json``,
                                    ``FVxxxx/E_xxxx.json``); defaults to ``/app/data`` (the image layout)
-
   * ``MCP_AUTH_DISABLED``          set true to run ``/mcp`` WITHOUT authentication (local development only)
 
 Auth is mandatory unless explicitly switched off: set BOTH issuer and audience to enable it, or

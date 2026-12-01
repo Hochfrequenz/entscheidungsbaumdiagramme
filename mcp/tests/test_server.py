@@ -146,9 +146,20 @@ def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
     assert "wenn du dafür eine Antwort annimmst, dann für alle diese Schritte" in texts[0]
 
 
-def test_result_codes_are_required(mcp_no_auth: FastMCP) -> None:
-    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
-    assert "result_codes" in tools["explain_ebd_outcomes"].parameters["required"]
+def test_result_codes_are_documented_as_required(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools()) if t.name == "explain_ebd_outcomes"}
+    assert "Pflicht" in tools["explain_ebd_outcomes"].parameters["properties"]["result_codes"]["description"]
+    assert "Pflicht" in (tools["explain_ebd_outcomes"].description or "")
+
+
+def test_omitted_result_codes_give_the_hint_not_a_schema_error(mcp_no_auth: FastMCP) -> None:
+    arguments = {"ebd_code": "E_0622", "format_version": "FV2610"}
+    result = asyncio.run(_call_raw(mcp_no_auth, "explain_ebd_outcomes", arguments))
+    assert result.is_error is True
+    assert isinstance(result.content[0], TextContent)
+    text = json.loads(result.content[0].text)
+    assert text["error"] == "missing_result_codes"
+    assert any("get_result_code" in h for h in text["hints"])
 
 
 def test_parameters_have_descriptions(mcp_no_auth: FastMCP) -> None:
