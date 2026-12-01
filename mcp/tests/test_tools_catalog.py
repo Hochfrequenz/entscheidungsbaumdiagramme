@@ -81,6 +81,7 @@ def test_pid_fv_without_mapping(store: EbdStore) -> None:
     assert resp.error == "no_pid_mapping"
     assert "no Prüfidentifikator mapping" in resp.message
     assert "FV2304" in resp.message
+    assert "first format version with a Prüfidentifikator mapping is FV2610" in " ".join(resp.hints)
 
 
 def test_get_ebd_summary(store: EbdStore, fixture_data_dir: Path) -> None:

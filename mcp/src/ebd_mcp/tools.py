@@ -233,6 +233,9 @@ def find_ebds_by_pruefidentifikator(
         "Which messages and fields a Prüfidentifikator contains: ahb-tabellen MCP (get_ahb).",
     ]
     if not store.has_pid_mapping(fv):
+        first = store.first_format_version_with_pid_mapping()
+        if first is not None:
+            hints = [f"The first format version with a Prüfidentifikator mapping is {first}.", *hints]
         return ToolError(
             error="no_pid_mapping",
             message=f"The EBD data of {fv} has no Prüfidentifikator mapping.",

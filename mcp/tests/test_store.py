@@ -86,6 +86,30 @@ def test_broken_file_is_skipped(fixture_data_dir: Path, tmp_path: Path, caplog: 
     assert len(loaded.ebds("FV2610")) == 6
 
 
+def test_duplicate_ebd_code_warns_and_later_file_wins(
+    fixture_data_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    target = tmp_path / "data"
+    shutil.copytree(fixture_data_dir, target)
+    shutil.copy(target / "FV2610" / "E_0622.json", target / "FV2610" / "E_0622b.json")
+    with caplog.at_level(logging.WARNING):
+        loaded = EbdStore.load(target)
+    assert "Duplicate EBD code E_0622" in caplog.text
+    assert "E_0622.json" in caplog.text
+    assert "E_0622b.json" in caplog.text
+    assert len(loaded.ebds("FV2610")) == 6
+
+
+def test_no_duplicate_warning_for_fixture_data(fixture_data_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        EbdStore.load(fixture_data_dir)
+    assert "Duplicate" not in caplog.text
+
+
+def test_first_format_version_with_pid_mapping(store: EbdStore) -> None:
+    assert store.first_format_version_with_pid_mapping() == "FV2610"
+
+
 def test_data_info_from_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
     monkeypatch.setenv("EBD_DATA_COMMIT", "abc1234")
     monkeypatch.setenv("EBD_DATA_DATE", "2026-11-19")

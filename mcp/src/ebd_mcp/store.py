@@ -121,6 +121,7 @@ class EbdStore:
             if not folder.is_dir():
                 continue
             by_code: dict[str, EbdTable] = {}
+            sources: dict[str, Path] = {}
             for path in sorted(folder.glob("*.json")):
                 if not _is_table_file(path):
                     continue
@@ -129,7 +130,14 @@ class EbdStore:
                 except (ValidationError, ValueError, OSError) as exc:
                     _LOGGER.warning("Skipping %s: %s", path, exc)
                     continue
-                by_code[table.metadata.ebd_code] = table
+                code = table.metadata.ebd_code
+                if code in by_code:
+                    # files are read in sorted order, so the later file replaces the earlier one
+                    _LOGGER.warning(
+                        "Duplicate EBD code %s in %s: %s replaces %s", code, fv, path.name, sources[code].name
+                    )
+                by_code[code] = table
+                sources[code] = path
             tables[fv] = by_code
         return cls(format_versions, _read_data_info(data_dir), tables)
 
@@ -157,6 +165,13 @@ class EbdStore:
     def has_pid_mapping(self, fv: str) -> bool:
         """True if at least one EBD of the format version has Prüfidentifikatoren."""
         return bool(self._pid_index.get(fv))
+
+    def first_format_version_with_pid_mapping(self) -> str | None:
+        """The earliest format version (by valid_from) whose EBDs have Prüfidentifikatoren, if any."""
+        for info in self.format_versions.versions:
+            if self.has_pid_mapping(info.format_version):
+                return info.format_version
+        return None
 
     def search_index(self, fv: str) -> SearchIndex:
         """Full-text index over the tables of the format version (built on first use, then cached)."""
