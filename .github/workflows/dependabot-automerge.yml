@@ -13,7 +13,15 @@ jobs:
       GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
     if: ${{ github.actor == 'dependabot[bot]' }}
     steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # Python (uv) updates of the MCP server in /mcp are reviewed by a human, never auto-approved/-merged
       - name: Approve a PR
+        if: ${{ steps.metadata.outputs.package-ecosystem != 'uv' && steps.metadata.outputs.directory != '/mcp' }}
         run: gh pr review --approve "$PR_URL"
       - name: Enable auto-merge for Dependabot PRs
+        if: ${{ steps.metadata.outputs.package-ecosystem != 'uv' && steps.metadata.outputs.directory != '/mcp' }}
         run: gh pr merge --auto --squash "$PR_URL"
