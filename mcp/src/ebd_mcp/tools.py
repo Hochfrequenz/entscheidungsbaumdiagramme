@@ -4,6 +4,7 @@ import re
 from datetime import date
 from typing import Literal
 
+from efoli import EdifactFormatVersion
 from rebdhuhn.models import EbdTable, MultiStepInstruction
 from rebdhuhn.outcomes import EbdOutcomes, OutcomeExplanation
 
@@ -43,7 +44,7 @@ _MAX_QUERY_WORDS = 20
 _MULTI_STEP_HINT = "The check does not stop at the first result here"
 
 
-def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> str | ToolError:
+def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> EdifactFormatVersion | ToolError:
     """Resolve the format version input, or a ToolError listing the valid values."""
     try:
         return store.format_versions.resolve(format_version, today)
@@ -56,7 +57,7 @@ def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> str
         )
 
 
-def _get_table(store: EbdStore, fv: str, ebd_code: str) -> EbdTable | ToolError:
+def _get_table(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdTable | ToolError:
     """The table, or a ToolError for invalid codes and codes unknown in the format version."""
     try:
         return store.get(fv, ebd_code)
@@ -80,7 +81,7 @@ def _get_table(store: EbdStore, fv: str, ebd_code: str) -> EbdTable | ToolError:
         )
 
 
-def _future_hints(store: EbdStore, today: date, fv: str) -> list[str]:
+def _future_hints(store: EbdStore, today: date, fv: EdifactFormatVersion) -> list[str]:
     """Hint if the resolved format version is the latest one but not yet in force."""
     versions = store.format_versions
     if fv != versions.latest:
@@ -93,7 +94,7 @@ def _future_hints(store: EbdStore, today: date, fv: str) -> list[str]:
 
 def _source(
     store: EbdStore,
-    fv: str,
+    fv: EdifactFormatVersion,
     table: EbdTable | None = None,
     step_numbers: tuple[str, ...] | list[str] = (),
 ) -> Source:
@@ -262,7 +263,7 @@ def _relevant_instructions(table: EbdTable, step: str) -> list[MultiStepInstruct
 
 
 def _step_view(
-    store: EbdStore, fv: str, table: EbdTable, step_number: str | int | None, hints: list[str]
+    store: EbdStore, fv: EdifactFormatVersion, table: EbdTable, step_number: str | int | None, hints: list[str]
 ) -> GetEbdResponse | ToolError:
     if step_number is None or _step_key(step_number) == "":
         return ToolError(
@@ -496,7 +497,7 @@ def _decision_steps(table: EbdTable) -> list[str]:
     return sorted(dict.fromkeys(steps), key=lambda s: (_numeric(s), s))
 
 
-def _invalid_assume(fv: str, message: str, candidates: list[str]) -> ToolError:
+def _invalid_assume(fv: EdifactFormatVersion, message: str, candidates: list[str]) -> ToolError:
     return ToolError(
         error="invalid_assume",
         message=message,
@@ -506,7 +507,9 @@ def _invalid_assume(fv: str, message: str, candidates: list[str]) -> ToolError:
     )
 
 
-def _normalize_assume(fv: str, table: EbdTable, assume: dict[str, bool] | None) -> dict[str, bool] | ToolError:
+def _normalize_assume(
+    fv: EdifactFormatVersion, table: EbdTable, assume: dict[str, bool] | None
+) -> dict[str, bool] | ToolError:
     """Assumed answers keyed by normalized step number, or invalid_assume for non-bool values and non-decision steps."""
     candidates = _decision_steps(table)
     normalized: dict[str, bool] = {}
@@ -524,7 +527,7 @@ def _normalize_assume(fv: str, table: EbdTable, assume: dict[str, bool] | None) 
 
 def _resolve_table(
     store: EbdStore, today: date, ebd_code: str, format_version: str | None, what: str
-) -> tuple[str, EbdTable] | ToolError:
+) -> tuple[EdifactFormatVersion, EbdTable] | ToolError:
     """Format version and table with rows, or the ToolError (unknown version/EBD, no table)."""
     fv = _resolve_fv(store, today, format_version)
     if isinstance(fv, ToolError):
@@ -544,7 +547,9 @@ def _resolve_table(
     return fv, table
 
 
-def _explain_or_error(store: EbdStore, fv: str, table: EbdTable, assume: dict[str, bool]) -> EbdOutcomes | ToolError:
+def _explain_or_error(
+    store: EbdStore, fv: EdifactFormatVersion, table: EbdTable, assume: dict[str, bool]
+) -> EbdOutcomes | ToolError:
     code = table.metadata.ebd_code
     try:
         return explain(store, fv, code, assume=assume or None)
@@ -636,7 +641,7 @@ def explain_ebd_outcomes(
     )
 
 
-def _query_too_long(fv: str, size: str) -> ToolError:
+def _query_too_long(fv: EdifactFormatVersion, size: str) -> ToolError:
     return ToolError(
         error="query_too_long",
         message=(

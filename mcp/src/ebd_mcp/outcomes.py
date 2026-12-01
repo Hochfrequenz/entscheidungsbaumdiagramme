@@ -3,6 +3,7 @@
 import functools
 from collections.abc import Mapping
 
+from efoli import EdifactFormatVersion
 from rebdhuhn import convert_table_to_graph
 from rebdhuhn.models import EbdGraph
 from rebdhuhn.outcomes import EbdOutcomes, explain_outcomes
@@ -35,7 +36,7 @@ def _reason(exc: Exception) -> str:
 # The caches are keyed by the store object itself (EbdStore hashes by identity). They hold a strong reference to the
 # store, which is fine: a server process has exactly one store, tests only a few.
 @functools.cache
-def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailableError:
+def _graph(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdGraph | GraphUnavailableError:
     """The graph, or the error why there is none. Errors are returned (not raised) so that lru_cache caches them."""
     table = store.get(fv, ebd_code)
     if not table.rows:
@@ -47,7 +48,9 @@ def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailab
 
 
 @functools.cache
-def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) -> EbdOutcomes | GraphUnavailableError:
+def _explain_cached(
+    store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, max_routes: int
+) -> EbdOutcomes | GraphUnavailableError:
     """The outcomes, or the error why there are none. Errors are returned (not raised) so that lru_cache caches them."""
     try:
         return explain_outcomes(_graph_or_raise(store, fv, ebd_code), max_routes=max_routes)
@@ -57,7 +60,7 @@ def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) ->
         return GraphUnavailableError(_reason(exc))
 
 
-def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
+def _graph_or_raise(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdGraph:
     graph = _graph(store, fv, ebd_code)
     if isinstance(graph, GraphUnavailableError):
         raise GraphUnavailableError(graph.reason)
@@ -66,7 +69,7 @@ def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
 
 def explain(
     store: EbdStore,
-    fv: str,
+    fv: EdifactFormatVersion,
     ebd_code: str,
     assume: Mapping[str, bool] | None = None,
     max_routes: int = 20,
