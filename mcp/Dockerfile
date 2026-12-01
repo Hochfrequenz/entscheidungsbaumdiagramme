@@ -8,7 +8,7 @@ COPY data ./data
 # *.outcomes.json are skipped too: the server computes outcomes itself (rebdhuhn); they are only used as test oracle
 RUN mkdir -p /out && cd data \
     && find . -type f -name '*.json' ! -name '*.outcomes.json' -exec cp --parents {} /out/ \; \
-    && test -f /out/format_versions.json
+    && ls -d /out/FV*/ > /dev/null
 
 # ---- stage 2: the virtualenv with all runtime dependencies AND the project itself (non-editable) -----------
 FROM python:3.15-slim AS build

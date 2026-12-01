@@ -296,7 +296,7 @@ def test_create_app_propagates_partial_config(no_auth_env: None, monkeypatch: py
 def test_create_app_fails_fast_without_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _clear_env(monkeypatch)
     monkeypatch.setenv("EBD_DATA_DIR", str(tmp_path))
-    with pytest.raises(RuntimeError, match=r"format_versions.json"):
+    with pytest.raises(RuntimeError, match=r"No format version directory"):
         create_app()
 
 

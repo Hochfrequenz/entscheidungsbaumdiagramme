@@ -1,22 +1,50 @@
 from datetime import date
-from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp.format_versions import FormatVersionInfo, FormatVersions, UnknownFormatVersionError, today_berlin
 
 TODAY = date(2026, 12, 1)
 
 
+#: the format versions with EBD data in the data repo
+_WITH_DATA = ["FV2304", "FV2310", "FV2404", "FV2410", "FV2504", "FV2510", "FV2604", "FV2610"]
+
+
 @pytest.fixture(name="fvs")
-def _fvs(fixture_data_dir: Path) -> FormatVersions:
-    return FormatVersions.load(fixture_data_dir / "format_versions.json")
+def _fvs() -> FormatVersions:
+    return FormatVersions(EdifactFormatVersion(fv) for fv in reversed(_WITH_DATA))
 
 
-def test_load(fvs: FormatVersions) -> None:
+def test_versions_come_from_efoli(fvs: FormatVersions) -> None:
     assert fvs.latest == "FV2610"
-    assert fvs.versions[0] == FormatVersionInfo("FV2304", date(2023, 4, 1))
+    assert fvs.versions[0] == FormatVersionInfo(EdifactFormatVersion.FV2304, date(2023, 4, 1))
+    assert [v.format_version for v in fvs.versions] == _WITH_DATA
     assert fvs.versions == sorted(fvs.versions, key=lambda v: v.valid_from)
+    # the dates are efoli's, e.g. FV2504 was postponed to June
+    assert FormatVersionInfo(EdifactFormatVersion.FV2504, date(2025, 6, 6)) in fvs.versions
+
+
+def test_only_format_versions_with_data_are_known() -> None:
+    fvs = FormatVersions([EdifactFormatVersion.FV2610, EdifactFormatVersion.FV2304])
+    assert [v.format_version for v in fvs.versions] == ["FV2304", "FV2610"]
+    assert fvs.resolve("2026-12-01", TODAY) == "FV2610"
+    # FV2604 exists (efoli) and was in force on that day, but there is no data for it
+    with pytest.raises(UnknownFormatVersionError) as exc:
+        fvs.resolve("2026-05-01", TODAY)
+    assert exc.value.valid_values == ["FV2304", "FV2610"]
+    with pytest.raises(UnknownFormatVersionError):
+        fvs.resolve("FV2604", TODAY)
+
+
+def test_latest_is_the_newest_format_version_with_data() -> None:
+    assert FormatVersions([EdifactFormatVersion.FV2304, EdifactFormatVersion.FV2510]).latest == "FV2510"
+
+
+def test_no_data_at_all() -> None:
+    with pytest.raises(ValueError, match="No format version"):
+        FormatVersions([])
 
 
 def test_default_is_current_not_latest(fvs: FormatVersions) -> None:

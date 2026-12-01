@@ -162,9 +162,18 @@ def test_latest_fv_is_accepted_with_not_in_force_hint(store: EbdStore) -> None:
 
 
 def test_empty_fv_is_current(store: EbdStore) -> None:
-    resp = tools.list_ebds(store, date(2026, 6, 1), format_version="")
+    # the fixtures have data for FV2304 and FV2610; in June 2023 FV2304 was in force
+    resp = tools.list_ebds(store, date(2023, 6, 1), format_version="")
     assert not isinstance(resp, ToolError)
-    assert resp.format_version == "FV2604"
+    assert resp.format_version == "FV2304"
+
+
+def test_current_fv_without_data_is_an_error(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it
+    resp = tools.list_ebds(store, date(2026, 6, 1))
+    assert isinstance(resp, ToolError)
+    assert resp.error == "unknown_format_version"
+    assert resp.candidates == ["FV2304", "FV2610"]
 
 
 def test_future_fv_hint(store: EbdStore) -> None:

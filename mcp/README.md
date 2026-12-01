@@ -37,7 +37,7 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 | `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -            |
 | `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                               | Audience     |
 | `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`       |
-| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)                           | `/app/data`  |
+| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`FVxxxx/E_xxxx.json`; welche Formatversionen es gibt, weiß efoli)       | `/app/data`  |
 | `EBD_DATA_COMMIT`           | Commit der Daten; Provenienz in jeder Tool-Antwort (`source.data_commit`) und in `/healthz` (im Image per Build-Arg) | leer         |
 | `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer         |
 | `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion |

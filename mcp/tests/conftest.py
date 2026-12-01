@@ -16,6 +16,6 @@ def fixture_data_dir() -> Path:
 @pytest.fixture(scope="session")
 def real_data_dir() -> Path:
     """The full data submodule at mcp/data; skips if it is not checked out."""
-    if not (_REAL_DATA_DIR / "format_versions.json").exists():
+    if not any(_REAL_DATA_DIR.glob("FV*/E_*.json")):
         pytest.skip("data submodule mcp/data is not initialised")
     return _REAL_DATA_DIR

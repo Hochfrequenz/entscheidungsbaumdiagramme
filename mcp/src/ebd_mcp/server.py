@@ -23,6 +23,7 @@ import os
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlsplit
 
+from efoli import EdifactFormatVersion
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider, JWTVerifier, RemoteAuthProvider
 from fastmcp.server.http import HostOriginGuardMiddleware
@@ -307,9 +308,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
 
 def _load_store(data_dir: "Path") -> EbdStore:
     """Load the EBD data once at startup; fail fast with a clear message if the data dir is wrong."""
-    if not (data_dir / "format_versions.json").is_file():
+    if not any((data_dir / fv.value).is_dir() for fv in EdifactFormatVersion):
         raise RuntimeError(
-            f"No format_versions.json in EBD data directory {str(data_dir)!r}. "
+            f"No format version directory (FVxxxx) in EBD data directory {str(data_dir)!r}. "
             "Set EBD_DATA_DIR to a checkout of machine-readable_entscheidungsbaumdiagramme."
         )
     return EbdStore.load(data_dir)

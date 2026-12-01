@@ -24,7 +24,7 @@ dependencies = [
     "fastmcp>=4.0.0",
     "pydantic-settings",
     "uvicorn",
-    "efoli",
+    "efoli>=2.4.2",
     "tzdata",
 ]
 

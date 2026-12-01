@@ -550,7 +550,7 @@ type-check = [
 
 [package.metadata]
 requires-dist = [
-    { name = "efoli" },
+    { name = "efoli", specifier = ">=2.4.2" },
     { name = "fastmcp", specifier = ">=4.0.0" },
     { name = "pydantic-settings" },
     { name = "rebdhuhn", specifier = ">=1.4.1" },

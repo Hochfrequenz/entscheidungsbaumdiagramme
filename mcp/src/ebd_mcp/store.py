@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from efoli import EdifactFormatVersion
 from pydantic import ValidationError
 from rebdhuhn.models import EbdTable
 
@@ -112,12 +113,10 @@ class EbdStore:
 
     @classmethod
     def load(cls, data_dir: Path) -> "EbdStore":
-        """Load all tables of all format versions listed in format_versions.json."""
-        format_versions = FormatVersions.load(data_dir / "format_versions.json")
+        """Load all tables of every format version (as known to efoli) that has a directory in data_dir."""
         tables: dict[str, dict[str, EbdTable]] = {}
-        for info in format_versions.versions:
-            fv = info.format_version
-            folder = data_dir / fv
+        for fv in EdifactFormatVersion:
+            folder = data_dir / fv.value
             if not folder.is_dir():
                 continue
             by_code: dict[str, EbdTable] = {}
@@ -131,7 +130,7 @@ class EbdStore:
                     continue
                 by_code[table.metadata.ebd_code] = table
             tables[fv] = by_code
-        return cls(format_versions, _read_data_info(data_dir), tables)
+        return cls(FormatVersions(EdifactFormatVersion(fv) for fv in tables), _read_data_info(data_dir), tables)
 
     def get(self, fv: str, ebd_code: str) -> EbdTable:
         """The table with the given code in the format version."""
@@ -140,7 +139,9 @@ class EbdStore:
         if table is not None:
             return table
         available_in = [
-            v.format_version for v in self.format_versions.versions if code in self._tables.get(v.format_version, {})
+            v.format_version.value
+            for v in self.format_versions.versions
+            if code in self._tables.get(v.format_version, {})
         ]
         similar = difflib.get_close_matches(code, list(self._tables.get(fv, {})), n=5)
         raise UnknownEbdError(code, fv, available_in, similar)
