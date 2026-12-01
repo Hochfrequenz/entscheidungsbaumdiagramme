@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from rebdhuhn.models import EbdDocumentReleaseInformation, EbdTableRow, MultiStepInstruction
 
+from ebd_mcp.search import Hit
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -198,5 +200,24 @@ class ExplainResponse(_Model):
     unreachable_steps: list[UnreachableStep]
     outcomes: list[ExplainOutcome]
     has_wildcard_outcome: bool | None = None
+    hints: list[str] = []
+    source: Source
+
+
+class SearchHit(_Model):
+    """An EBD matching a search, with its best snippets."""
+
+    brief: EbdBrief
+    score: float
+    snippets: list[Hit]
+
+
+class SearchResponse(_Model):
+    """Answer of search_ebds."""
+
+    format_version: str
+    total: int
+    truncated: bool
+    hits: list[SearchHit]
     hints: list[str] = []
     source: Source

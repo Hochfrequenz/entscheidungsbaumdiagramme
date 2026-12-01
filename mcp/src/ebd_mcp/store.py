@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from rebdhuhn.models import EbdTable
 
 from ebd_mcp.format_versions import FormatVersions
+from ebd_mcp.search import SearchIndex
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class EbdStore:
         self.format_versions = format_versions
         self.data_info = data_info
         self._tables = tables
+        self._search_indexes: dict[str, SearchIndex] = {}
         self._pid_index: dict[str, dict[str, list[EbdTable]]] = {}
         for fv, by_code in tables.items():
             index: dict[str, list[EbdTable]] = {}
@@ -155,3 +157,10 @@ class EbdStore:
     def has_pid_mapping(self, fv: str) -> bool:
         """True if at least one EBD of the format version has Prüfidentifikatoren."""
         return bool(self._pid_index.get(fv))
+
+    def search_index(self, fv: str) -> SearchIndex:
+        """Full-text index over the tables of the format version (built on first use, then cached)."""
+        index = self._search_indexes.get(fv)
+        if index is None:
+            index = self._search_indexes[fv] = SearchIndex.build(self.ebds(fv))
+        return index

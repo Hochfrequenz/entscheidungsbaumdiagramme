@@ -22,18 +22,22 @@ from ebd_mcp.responses import (
     PidResponse,
     ResultCodeOccurrence,
     ResultCodeResponse,
+    SearchHit,
+    SearchResponse,
     Source,
     StepAnswer,
     StepSubRow,
     ToolError,
     UnreachableStep,
 )
+from ebd_mcp.search import tokenize
 from ebd_mcp.store import EbdStore, UnknownEbdError
 
 _CONDITION_PATTERN = re.compile(r"\[\d+\]")
 _LEADING_NUMBER = re.compile(r"\d+")
 _MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
 _WILDCARD = "A**"
+_MAX_SNIPPETS = 3
 _MULTI_STEP_HINT = "Prüfung endet hier nicht beim ersten Ergebnis"
 
 
@@ -129,6 +133,17 @@ def _ja_nein(answer: bool | None) -> Literal["ja", "nein"] | None:
     return None if answer is None else ("ja" if answer else "nein")
 
 
+def _filter_tables(tables: list[EbdTable], chapter: str | None, role: str | None) -> list[EbdTable]:
+    """Tables whose chapter contains `chapter` (substring) and whose role equals `role`, both case-insensitive."""
+    if chapter:
+        needle = chapter.strip().lower()
+        tables = [t for t in tables if needle in t.metadata.chapter.lower()]
+    if role:
+        wanted = role.strip().lower()
+        tables = [t for t in tables if t.metadata.role.lower() == wanted]
+    return tables
+
+
 def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse:
     """All known format versions with validity start; flags the current and the latest one."""
     versions = store.format_versions
@@ -165,13 +180,7 @@ def list_ebds(
         return fv
     limit = max(limit, 0)
     offset = max(offset, 0)
-    tables = store.ebds(fv)
-    if chapter:
-        needle = chapter.strip().lower()
-        tables = [t for t in tables if needle in t.metadata.chapter.lower()]
-    if role:
-        wanted = role.strip().lower()
-        tables = [t for t in tables if t.metadata.role.lower() == wanted]
+    tables = _filter_tables(store.ebds(fv), chapter, role)
     page = tables[offset : offset + limit]
     hints = _future_hints(store, today, fv)
     if not store.ebds(fv):
@@ -628,4 +637,50 @@ def explain_ebd_outcomes(
         has_wildcard_outcome=outcomes.has_wildcard_outcome,
         hints=hints,
         source=_source(store, fv, table, list(normalized)),
+    )
+
+
+def search_ebds(
+    store: EbdStore,
+    today: date,
+    query: str,
+    format_version: str | None = None,
+    chapter: str | None = None,
+    role: str | None = None,
+    limit: int = 20,
+) -> SearchResponse | ToolError:
+    """Full-text search over names, questions, notes, result codes etc.; all query words must occur in one EBD."""
+    fv = _resolve_fv(store, today, format_version)
+    if isinstance(fv, ToolError):
+        return fv
+    if not tokenize(query):
+        return ToolError(
+            error="empty_query",
+            message="The search query contains no searchable words.",
+            hints=["Pass one or more words, e.g. 'Anmeldung ablehnbar'. Use list_ebds to browse without a query."],
+            format_version=fv,
+        )
+    limit = max(limit, 0)
+    tables = _filter_tables(store.ebds(fv), chapter, role)
+    by_code = {t.metadata.ebd_code: t for t in tables}
+    matches = store.search_index(fv).search_grouped(query, set(by_code))
+    hits = [
+        SearchHit(brief=_brief(by_code[m.ebd_code]), score=m.score, snippets=m.hits[:_MAX_SNIPPETS])
+        for m in matches[:limit]
+    ]
+    hints = _future_hints(store, today, fv)
+    if not matches:
+        hints.append(
+            "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "
+            "find_ebds_by_pruefidentifikator if you know a Prüfidentifikator; fewer or shorter words help."
+        )
+    if any(_CONDITION_PATTERN.search(s.snippet) for h in hits for s in h.snippets):
+        hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
+    return SearchResponse(
+        format_version=fv,
+        total=len(matches),
+        truncated=len(matches) > len(hits),
+        hits=hits,
+        hints=hints,
+        source=_source(store, fv),
     )
