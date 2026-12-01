@@ -1,0 +1,49 @@
+name: "MCP CI"
+
+on:
+  # Callable so the MCP release pipeline can gate publishing on the SAME checks.
+  workflow_call:
+  push:
+    paths:
+      - "mcp/**"
+      - ".github/workflows/mcp-ci.yml"
+  pull_request:
+    paths:
+      - "mcp/**"
+      - ".github/workflows/mcp-ci.yml"
+
+defaults:
+  run:
+    working-directory: mcp
+
+jobs:
+  ruff-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --group linting ruff check
+
+  ruff-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --group linting ruff format --check
+
+  mypy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --group type_check mypy src
+
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --group tests pytest

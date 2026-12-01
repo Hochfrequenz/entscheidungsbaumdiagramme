@@ -4,3 +4,6 @@
 [submodule "static/companystylesheet"]
 	path = static/companystylesheet
 	url = https://github.com/Hochfrequenz/companystylesheet
+[submodule "mcp/data"]
+	path = mcp/data
+	url = https://github.com/Hochfrequenz/machine-readable_entscheidungsbaumdiagramme.git
