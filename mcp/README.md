@@ -11,15 +11,26 @@ Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt
 Ohne `format_version` gilt die heute (Europe/Berlin) gültige Formatversion (`current`), nicht die neueste. Jede Antwort nennt die verwendete FV.
 `format_version` akzeptiert `FVxxxx`, `current`, `latest` (neueste bekannte, ggf. noch nicht in Kraft) oder ein Datum `YYYY-MM-DD`; leer heißt `current`.
 
-| Tool                              | Zweck                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `list_format_versions`            | Alle bekannten Formatversionen mit `valid_from`; markiert `current` und `latest`.                             |
-| `list_ebds`                       | EBDs einer FV kompakt auflisten, filterbar nach Kapitel und Rolle, paginiert.                                 |
-| `find_ebds_by_pruefidentifikator` | Alle EBDs zu einem Prüfidentifikator (z. B. `55003`).                                                         |
-| `search_ebds`                     | Volltextsuche über Name, Prüffragen, Ergebnis-Codes, Hinweise und Mehrschritt-Anweisungen.                    |
-| `get_result_code`                 | Lookup "Code X in EBD Y": Vorkommen eines Ergebnis-Codes mit Prüffrage und Pfad(en) vom Start dorthin.        |
-| `get_ebd`                         | Ein EBD abrufen: `view=summary` (Default), `view=step` (ein Schritt) oder `view=full` (groß, nur auf Wunsch). |
-| `explain_ebd_outcomes`            | Was-wäre-wenn: welche Ergebnis-Codes bleiben erreichbar, wenn Antworten einzelner Prüfschritte feststehen?    |
+| Tool                              | Zweck                                                                                                                                                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_format_versions`            | Alle bekannten Formatversionen mit `valid_from`; markiert `current` und `latest`.                                                                                                         |
+| `list_ebds`                       | EBDs einer FV kompakt auflisten, filterbar nach Kapitel und Rolle, paginiert.                                                                                                             |
+| `find_ebds_by_pruefidentifikator` | Alle EBDs zu einem Prüfidentifikator (z. B. `55003`).                                                                                                                                     |
+| `search_ebds`                     | Volltextsuche über Name, Prüffragen, Ergebnis-Codes, Hinweise und Mehrschritt-Anweisungen.                                                                                                |
+| `get_result_code`                 | Alle Wege zu einem Code: Vorkommen eines Ergebnis-Codes mit Prüffrage und Pfad(en) vom Start dorthin.                                                                                     |
+| `get_ebd`                         | Der Baum: `view=summary` (Default), `view=questions` (alle Prüffragen, Einstieg für Annahmen), `view=step` (ein Schritt) oder `view=full` (groß, nur auf Wunsch); mit `assume` gefiltert. |
+| `explain_ebd_outcomes`            | Gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes (`result_codes` Pflicht, 1-10): bleiben sie unter `assume` erreichbar?                                                          |
+
+`list_ebds` und `search_ebds` liefern höchstens 100 Einträge je Aufruf (größere `limit` werden mit Hinweis auf 100 gesetzt).
+
+### Was-wäre-wenn (`assume`)
+
+`assume` ordnet Entscheidungsschritten eine feste Antwort zu (`true` = Ja, `false` = Nein). Der Agent leitet sie aus dem fachlichen Kontext ab: nur feststehende Rahmenbedingungen (Art der Marktlokation, Rolle, Anlagentyp), nie nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares fragt er beim Nutzer nach.
+Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren Schritten, nennt ein Hinweis alle Schrittnummern.
+
+Beispiel E_0622 (FV2610), Anmeldung durch einen Einspeiser: `get_ebd(ebd_code="E_0622", assume={"10": false})` (Schritt 10 „verbrauchende oder ruhende Marktlokation?“ = Nein) lässt die Schritte 15-70 entfallen; erreichbar bleiben A21, A24, A25, A27-A32, A34, A35, A44, A45, es entfallen A02, A04-A09, A37, A46, A47.
+Ist es zusätzlich eine EEG-Anlage, kommen `"405": false, "605": false, "805": false` hinzu (gleiche Prüffrage „Nicht-EEG-/-KWKG-Marktlokation?“), dann entfallen auch A30, A34 und A35.
+`explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false})` beantwortet gezielt: A04 ist für den Einspeiser unerreichbar.
 
 Bedingungen in eckigen Klammern (z. B. `[931]`) werden nicht aufgelöst; dafür gibt es den ahbicht-functions MCP.
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.

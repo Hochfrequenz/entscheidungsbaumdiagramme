@@ -27,17 +27,17 @@
     {
       name: "get_result_code",
       description:
-        "Wo kommt der Ergebnis-Code A04 in EBD E_0622 vor? Mit Prüffrage und Pfad(en) dorthin.",
+        "Alle Wege zu einem Code: Wo kommt der Ergebnis-Code A04 in EBD E_0622 vor? Mit Prüffrage und Pfad(en) dorthin.",
     },
     {
       name: "get_ebd",
       description:
-        "Ein EBD abrufen: Übersicht, einzelner Prüfschritt oder (auf Wunsch) vollständig.",
+        "Der Entscheidungsbaum: Übersicht, alle Prüffragen, einzelner Prüfschritt oder (auf Wunsch) vollständig – auf Wunsch gefiltert nach feststehenden Antworten (z. B. „Einspeiser“).",
     },
     {
       name: "explain_ebd_outcomes",
       description:
-        "Was-wäre-wenn: Welche Ergebnis-Codes bleiben erreichbar, wenn Antworten einzelner Prüfschritte feststehen?",
+        "Gezielte Was-wäre-wenn-Frage: Kann mich der Ergebnis-Code A04 überhaupt treffen, wenn ich Einspeiser bin?",
     },
   ];
 
@@ -134,6 +134,15 @@
     <p class="text-sm mt-3 opacity-70">
       Ohne Angabe einer Formatversion gilt die heute gültige, nicht die neueste.
       Jede Antwort nennt die verwendete Formatversion.
+    </p>
+    <p class="leading-relaxed mt-3">
+      Beispiel: „Ich bin Einspeiser – welche Ablehnungsgründe von E_0622 können
+      mich treffen?“ Der Assistent setzt dann die feststehende Antwort „Nein“
+      auf die Frage nach einer verbrauchenden oder ruhenden Marktlokation und
+      bekommt nur den Teil des Baums, der für dich gilt. Annahmen trifft er nur
+      für feststehende Rahmenbedingungen (Art der Marktlokation, Rolle,
+      Anlagentyp), nie für Fristen oder Prüfungen der einzelnen Nachricht; im
+      Zweifel fragt er nach.
     </p>
 
     <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
