@@ -1,0 +1,106 @@
+import logging
+import shutil
+from pathlib import Path
+
+import pytest
+
+from ebd_mcp import store as store_module
+from ebd_mcp.store import DataInfo, EbdStore, UnknownEbdError, normalize_ebd_code
+
+
+@pytest.fixture(scope="module")
+def store(fixture_data_dir: Path) -> EbdStore:
+    return EbdStore.load(fixture_data_dir)
+
+
+def test_get(store: EbdStore) -> None:
+    assert store.get("FV2610", "E_0622").metadata.role == "NB"
+
+
+def test_get_normalizes_code(store: EbdStore) -> None:
+    assert store.get("FV2610", "e622").metadata.ebd_code == "E_0622"
+
+
+def test_ebds_sorted_and_excludes_non_tables(store: EbdStore) -> None:
+    codes = [t.metadata.ebd_code for t in store.ebds("FV2610")]
+    assert codes == sorted(codes)
+    assert "E_0622" in codes
+    assert len(codes) == 6
+
+
+def test_ebds_unknown_folder_is_empty(store: EbdStore) -> None:
+    assert store.ebds("FV2504") == []
+
+
+def test_ebds_by_pid(store: EbdStore) -> None:
+    assert [t.metadata.ebd_code for t in store.ebds_by_pid("FV2610", "55003")] == ["E_0622", "E_0623", "E_0624"]
+    assert [t.metadata.ebd_code for t in store.ebds_by_pid("FV2610", " 55003 ")] == ["E_0622", "E_0623", "E_0624"]
+    assert store.ebds_by_pid("FV2610", "55001") == []
+
+
+def test_has_pid_mapping(store: EbdStore) -> None:
+    assert store.has_pid_mapping("FV2304") is False
+    assert store.has_pid_mapping("FV2610") is True
+    assert store.has_pid_mapping("FV2504") is False
+
+
+@pytest.mark.parametrize("raw", ["e0622", "E_622", "E 0622", " E_0622 ", "E0622"])
+def test_normalize(raw: str) -> None:
+    assert normalize_ebd_code(raw) == "E_0622"
+
+
+def test_normalize_other_prefixes() -> None:
+    assert normalize_ebd_code("s_12") == "S_0012"
+    assert normalize_ebd_code("G 1") == "G_0001"
+
+
+@pytest.mark.parametrize("raw", ["", "X_0622", "E_12345", "E_", "hello"])
+def test_normalize_invalid(raw: str) -> None:
+    with pytest.raises(ValueError, match="EBD"):
+        normalize_ebd_code(raw)
+
+
+def test_unknown_ebd(store: EbdStore) -> None:
+    with pytest.raises(UnknownEbdError) as err:
+        store.get("FV2304", "E_0622")
+    assert "FV2610" in err.value.available_in
+    assert err.value.format_version == "FV2304"
+    assert err.value.ebd_code == "E_0622"
+    assert "E_0622" in str(err.value)
+    assert len(err.value.similar) <= 5
+
+
+def test_unknown_ebd_similar(store: EbdStore) -> None:
+    with pytest.raises(UnknownEbdError) as err:
+        store.get("FV2610", "E_0625")
+    assert "E_0624" in err.value.similar
+
+
+def test_broken_file_is_skipped(fixture_data_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    target = tmp_path / "data"
+    shutil.copytree(fixture_data_dir, target)
+    (target / "FV2610" / "E_9999.json").write_text("{not json", encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        loaded = EbdStore.load(target)
+    assert "E_9999.json" in caplog.text
+    assert len(loaded.ebds("FV2610")) == 6
+
+
+def test_data_info_from_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    monkeypatch.setenv("EBD_DATA_COMMIT", "abc1234")
+    monkeypatch.setenv("EBD_DATA_DATE", "2026-11-19")
+    assert EbdStore.load(fixture_data_dir).data_info == DataInfo("abc1234", "2026-11-19")
+
+
+def test_data_info_from_git(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    monkeypatch.delenv("EBD_DATA_COMMIT", raising=False)
+    monkeypatch.delenv("EBD_DATA_DATE", raising=False)
+    monkeypatch.setattr(store_module, "_git_log", lambda _: "deadbee|2026-01-02")
+    assert EbdStore.load(fixture_data_dir).data_info == DataInfo("deadbee", "2026-01-02")
+
+
+def test_data_info_git_failure(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
+    monkeypatch.delenv("EBD_DATA_COMMIT", raising=False)
+    monkeypatch.delenv("EBD_DATA_DATE", raising=False)
+    monkeypatch.setattr(store_module, "_git_log", lambda _: None)
+    assert EbdStore.load(fixture_data_dir).data_info == DataInfo(None, None)
