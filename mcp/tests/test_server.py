@@ -8,11 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import fastmcp
+import fastmcp.exceptions
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastmcp import Client, FastMCP
+from fastmcp.client.client import CallToolResult
 from fastmcp.server.auth import JWTVerifier
+from mcp.types import TextContent
 from starlette.testclient import TestClient
 
 from ebd_mcp.server import TOOL_NAMES, build_mcp, create_app
@@ -177,10 +180,62 @@ def test_every_tool_is_wired(mcp_no_auth: FastMCP, tool: str, arguments: dict[st
     assert expected in asyncio.run(_call(mcp_no_auth, tool, arguments))
 
 
-def test_tool_error_is_returned_not_raised(mcp_no_auth: FastMCP) -> None:
-    text = asyncio.run(_call(mcp_no_auth, "get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}))
-    assert "unknown_ebd" in text
-    assert "hints" in text
+async def _call_raw(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+    async with Client(mcp) as client:
+        return await client.call_tool(tool, arguments, raise_on_error=False)
+
+
+def test_tool_error_is_an_mcp_error_result_with_hints(mcp_no_auth: FastMCP) -> None:
+    """ToolError -> isError=true (MCP-conform), but text and structuredContent still carry hints and candidates."""
+    result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", {"ebd_code": "E_0621", "format_version": "FV2610"}))
+    assert result.is_error is True
+    assert len(result.content) == 1
+    assert isinstance(result.content[0], TextContent)
+    text = json.loads(result.content[0].text)
+    assert text["error"] == "unknown_ebd"
+    assert text["hints"]
+    assert "E_0622" in text["candidates"]
+    assert result.structured_content == {"result": text}
+
+
+def test_tool_error_raises_in_default_client_with_message(mcp_no_auth: FastMCP) -> None:
+    with pytest.raises(fastmcp.exceptions.ToolError, match="list_ebds or search_ebds"):
+        asyncio.run(_call(mcp_no_auth, "get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}))
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "error"),
+    [
+        pytest.param("list_ebds", {"format_version": "FV0000"}, "unknown_format_version", id="list_ebds"),
+        pytest.param(
+            "find_ebds_by_pruefidentifikator",
+            {"pruefidentifikator": "99999", "format_version": "FV2610"},
+            "no_pid_mapping",
+            id="find_ebds_by_pruefidentifikator",
+        ),
+        pytest.param("search_ebds", {"query": "!!", "format_version": "FV2610"}, "empty_query", id="search_ebds"),
+        pytest.param(
+            "get_result_code",
+            {"ebd_code": "E_0622", "result_code": "Z99", "format_version": "FV2610"},
+            "unknown_result_code",
+            id="get_result_code",
+        ),
+        pytest.param("get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}, "unknown_ebd", id="get_ebd"),
+        pytest.param(
+            "explain_ebd_outcomes",
+            {"ebd_code": "E_0622", "format_version": "FV2610", "assume": {"999": True}},
+            "invalid_assume",
+            id="explain_ebd_outcomes",
+        ),
+    ],
+)
+def test_every_tool_reports_tool_errors_as_is_error(
+    mcp_no_auth: FastMCP, tool: str, arguments: dict[str, Any], error: str
+) -> None:
+    result = asyncio.run(_call_raw(mcp_no_auth, tool, arguments))
+    assert result.is_error is True
+    assert isinstance(result.content[0], TextContent)
+    assert json.loads(result.content[0].text)["error"] == error
 
 
 # --- settings (1:1 from ahbicht-functions) -------------------------------------------------------------------------

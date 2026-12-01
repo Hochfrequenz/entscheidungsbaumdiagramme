@@ -6,9 +6,11 @@ Run with ``uvicorn ebd_mcp.server:create_app --factory``.
 Design:
   * read-only -- every tool is a thin wrapper around a plain function in :mod:`ebd_mcp.tools` and carries
     ``readOnlyHint=True``; there are no writing tools.
-  * tools return the pydantic response model *or* a :class:`~ebd_mcp.responses.ToolError` (returned, not
-    raised), so the agent sees the hints/candidates. FastMCP wraps the union output in ``{"result": ...}``
-    in ``structuredContent``; the text content is the plain JSON of the model.
+  * the plain tool functions return the pydantic response model *or* a :class:`~ebd_mcp.responses.ToolError`
+    (returned, not raised). The wrappers pass both through :func:`_mcp_result`: a ToolError becomes an MCP
+    error result (``isError: true``) whose text content is the JSON of the ToolError, so the agent still sees
+    the hints/candidates. FastMCP wraps the union output in ``{"result": ...}`` in ``structuredContent`` (the
+    error result uses the same envelope); the text content is the plain JSON of the model.
   * ``today`` is evaluated per call (:func:`~ebd_mcp.format_versions.today_berlin`), so the default
     ``current`` format version switches at midnight Europe/Berlin without a restart.
   * auth -- Auth0 OAuth 2.1 *resource server* exactly like ``Hochfrequenz/ahbicht-functions``
@@ -18,14 +20,15 @@ Design:
 import importlib.metadata
 import logging
 import os
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider, JWTVerifier, RemoteAuthProvider
 from fastmcp.server.http import HostOriginGuardMiddleware
-from mcp.types import ToolAnnotations
-from pydantic import AnyHttpUrl, Field
+from fastmcp.tools import ToolResult
+from mcp.types import TextContent, ToolAnnotations
+from pydantic import AnyHttpUrl, BaseModel, Field
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -112,6 +115,23 @@ def _server_version() -> str:
         return "0.0.0"
 
 
+def _mcp_result(result: BaseModel) -> Any:
+    """
+    The tool's answer for FastMCP: response models unchanged, a ToolError as MCP error result (``isError: true``).
+
+    Text and structured content of the error result carry the full ToolError (message, hints, candidates), the
+    structured content in the same ``{"result": ...}`` envelope as successful answers. Returns ``Any`` because the
+    wrappers keep their ``Response | ToolError`` annotations: FastMCP derives the output schema from them.
+    """
+    if isinstance(result, ToolError):
+        return ToolResult(
+            content=[TextContent(type="text", text=result.model_dump_json())],
+            structured_content={"result": result.model_dump(mode="json")},
+            is_error=True,
+        )
+    return result
+
+
 def _build_auth(settings: McpSettings) -> AuthProvider | None:
     """
     Build an OAuth 2.1 resource-server auth provider, or ``None`` when auth is off.
@@ -171,7 +191,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         limit: LimitParam = 20,
         offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).")] = 0,
     ) -> EbdListResponse | ToolError:
-        return tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset)
+        return _mcp_result(tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset))
 
     @mcp.tool(
         name="find_ebds_by_pruefidentifikator",
@@ -186,7 +206,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         pruefidentifikator: Annotated[str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.")],
         format_version: FormatVersionParam = None,
     ) -> PidResponse | ToolError:
-        return tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version)
+        return _mcp_result(
+            tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version)
+        )
 
     @mcp.tool(
         name="search_ebds",
@@ -204,7 +226,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         role: RoleParam = None,
         limit: LimitParam = 20,
     ) -> SearchResponse | ToolError:
-        return tools.search_ebds(store, today_berlin(), query, format_version, chapter, role, limit)
+        return _mcp_result(tools.search_ebds(store, today_berlin(), query, format_version, chapter, role, limit))
 
     @mcp.tool(
         name="get_result_code",
@@ -221,7 +243,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         format_version: FormatVersionParam = None,
         max_routes: Annotated[int, Field(description="Maximale Anzahl Pfade je Vorkommen (Default 5).")] = 5,
     ) -> ResultCodeResponse | ToolError:
-        return tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes)
+        return _mcp_result(
+            tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes)
+        )
 
     @mcp.tool(
         name="get_ebd",
@@ -241,7 +265,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ] = "summary",
         step_number: Annotated[str | int | None, Field(description="Schrittnummer für view=step, z.B. '50'.")] = None,
     ) -> GetEbdResponse | ToolError:
-        return tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number)
+        return _mcp_result(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number))
 
     @mcp.tool(
         name="explain_ebd_outcomes",
@@ -266,7 +290,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             list[str] | None, Field(description="Nur diese Ergebnis-Codes auswerten, z.B. ['A05'].")
         ] = None,
     ) -> ExplainResponse | ToolError:
-        return tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, assume, format_version, result_codes)
+        return _mcp_result(
+            tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, assume, format_version, result_codes)
+        )
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(_request: "Request") -> JSONResponse:
