@@ -38,7 +38,7 @@ class EbdBrief(_Model):
 
 
 class ToolError(_Model):
-    """Expected error; returned instead of raised so that the agent sees the hints."""
+    """Expected error, returned by the tool functions; the server turns it into an MCP error result with the hints."""
 
     error: str
     message: str

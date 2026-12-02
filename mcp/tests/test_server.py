@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,7 +19,8 @@ from fastmcp.server.auth import JWTVerifier
 from mcp.types import TextContent
 from starlette.testclient import TestClient
 
-from ebd_mcp.server import TOOL_NAMES, build_mcp, create_app
+from ebd_mcp import tools as tool_functions
+from ebd_mcp.server import TOOL_NAMES, ToolErrorMiddleware, build_mcp, create_app
 from ebd_mcp.settings import McpSettings
 from ebd_mcp.store import EbdStore
 
@@ -163,6 +165,12 @@ def test_get_result_code_via_client(mcp_no_auth: FastMCP) -> None:
         ),
         pytest.param("search_ebds", {"query": "Anmeldung", "format_version": "FV2610"}, "E_0622", id="search_ebds"),
         pytest.param(
+            "get_result_code",
+            {"ebd_code": "E_0622", "result_code": "A04", "format_version": "FV2610"},
+            "Falscher Prozess",
+            id="get_result_code",
+        ),
+        pytest.param(
             "get_ebd",
             {"ebd_code": "E_0622", "format_version": "FV2610", "view": "step", "step_number": "50"},
             '"step_number": "50"',
@@ -178,6 +186,27 @@ def test_get_result_code_via_client(mcp_no_auth: FastMCP) -> None:
 )
 def test_every_tool_is_wired(mcp_no_auth: FastMCP, tool: str, arguments: dict[str, Any], expected: str) -> None:
     assert expected in asyncio.run(_call(mcp_no_auth, tool, arguments))
+    # every tool answers with its response model directly, not wrapped in {"result": ...}
+    result = asyncio.run(_call_raw(mcp_no_auth, tool, arguments))
+    assert result.structured_content is not None
+    assert "result" not in result.structured_content
+    assert "format_version" in result.structured_content
+
+
+def test_output_schemas_describe_the_response_model_only(mcp_no_auth: FastMCP) -> None:
+    """One flat shape for all tools: the schema of the success model, no union with the error model, no envelope."""
+    tools = asyncio.run(mcp_no_auth.list_tools())
+    assert {t.name for t in tools} == TOOL_NAMES
+    for tool in tools:
+        schema = tool.output_schema
+        assert schema is not None, tool.name
+        assert schema.get("type") == "object", tool.name
+        assert "x-fastmcp-wrap-result" not in schema, tool.name
+        properties = schema.get("properties", {})
+        assert "format_version" in properties, tool.name
+        assert "source" in properties, tool.name
+        assert "result" not in properties, tool.name
+        assert "candidates" not in json.dumps(schema), tool.name  # a field of the error model only
 
 
 async def _call_raw(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResult:
@@ -195,7 +224,54 @@ def test_tool_error_is_an_mcp_error_result_with_hints(mcp_no_auth: FastMCP) -> N
     assert text["error"] == "unknown_ebd"
     assert text["hints"]
     assert "E_0622" in text["candidates"]
-    assert result.structured_content == {"result": text}
+    assert result.structured_content == text  # flat, like the successful answers (no {"result": ...} envelope)
+
+
+def test_expected_tool_error_is_not_logged_as_an_error(mcp_no_auth: FastMCP, caplog: pytest.LogCaptureFixture) -> None:
+    """an unknown EBD code is normal traffic, not a server error"""
+    with caplog.at_level(logging.DEBUG):
+        result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}))
+    assert result.is_error is True
+    assert [record for record in caplog.records if record.levelno >= logging.WARNING] == []
+
+
+def test_expected_tool_error_keeps_its_details_if_error_details_are_masked(
+    no_auth_env: None,  # noqa: ARG001
+    fixture_data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """mask_error_details hides the message of unexpected exceptions only; the ToolError must still arrive"""
+    mcp = FastMCP("masked", middleware=[ToolErrorMiddleware()], mask_error_details=True)
+    for tool in asyncio.run(build_mcp(EbdStore.load(fixture_data_dir), McpSettings()).list_tools()):
+        mcp.add_tool(tool)
+    result = asyncio.run(_call_raw(mcp, "get_ebd", {"ebd_code": "E_9999", "format_version": "FV2610"}))
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"] == "unknown_ebd"
+    assert result.structured_content["hints"]
+
+    def _boom(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(tool_functions, "get_ebd", _boom)
+    result = asyncio.run(_call_raw(mcp, "get_ebd", {"ebd_code": "E_0622", "format_version": "FV2610"}))
+    assert result.is_error is True
+    assert isinstance(result.content[0], TextContent)
+    assert "secret detail" not in result.content[0].text
+
+
+def test_unexpected_exception_is_an_error_result_without_structured_content(
+    mcp_no_auth: FastMCP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _boom(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(tool_functions, "get_ebd", _boom)
+    result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", {"ebd_code": "E_0622", "format_version": "FV2610"}))
+    assert result.is_error is True
+    assert result.structured_content is None
+    assert isinstance(result.content[0], TextContent)
+    assert "Error calling tool 'get_ebd'" in result.content[0].text
 
 
 def test_tool_error_raises_in_default_client_with_message(mcp_no_auth: FastMCP) -> None:
