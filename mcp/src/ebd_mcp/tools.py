@@ -701,14 +701,11 @@ def _invalid_assume(fv: EdifactFormatVersion, message: str, candidates: list[str
 def _normalize_assume(
     fv: EdifactFormatVersion, table: EbdTable, assume: dict[str, bool] | None
 ) -> dict[str, bool] | ToolError:
-    """Assumed answers keyed by normalized step number, or invalid_assume for non-bool values and non-decision steps."""
+    """Assumed answers keyed by normalized step number, or invalid_assume for steps that are no decision steps."""
     candidates = _decision_steps(table)
     normalized: dict[str, bool] = {}
     for key, value in (assume or {}).items():
-        step = _step_key(key)
-        if not isinstance(value, bool):
-            return _invalid_assume(fv, f"assume[{step!r}] must be true or false, got {value!r}.", candidates)
-        normalized[step] = value
+        normalized[_step_key(key)] = value
     unknown = [k for k in normalized if k not in candidates]
     if unknown:
         message = f"Not a decision step of {table.metadata.ebd_code} ({fv}): {', '.join(unknown)}."

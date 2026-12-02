@@ -100,12 +100,6 @@ def test_invalid_step(store: EbdStore) -> None:
     assert err.candidates == sorted(err.candidates, key=int)
 
 
-def test_non_bool_value(store: EbdStore) -> None:
-    err = tools.explain_ebd_outcomes(store, TODAY, "E_0622", ["A04"], {"50": "ja"}, "FV2610")  # type: ignore[dict-item]
-    assert isinstance(err, ToolError)
-    assert err.error == "invalid_assume"
-
-
 def test_result_codes_filter(store: EbdStore) -> None:
     resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", ["a04", "Z98", "A04"], format_version="FV2610"))
     assert [o.result_code for o in resp.outcomes] == ["A04"]

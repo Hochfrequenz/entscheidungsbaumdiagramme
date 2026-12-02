@@ -258,6 +258,15 @@ async def _call_raw(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> CallT
         return await client.call_tool(tool, arguments, raise_on_error=False)
 
 
+@pytest.mark.parametrize("value", ["true", "ja", 1, 2])
+def test_assume_accepts_only_real_booleans(mcp_no_auth: FastMCP, value: object) -> None:
+    """FastMCP validates in lax mode; StrictBool keeps "true" or 1 from being read as "ja"."""
+    arguments = {"ebd_code": "E_0622", "format_version": "FV2610", "result_codes": ["A04"], "assume": {"10": value}}
+    result = asyncio.run(_call_raw(mcp_no_auth, "explain_ebd_outcomes", arguments))
+    assert result.is_error is True
+    assert result.structured_content is None  # rejected by the schema validation, before the tool runs
+
+
 def test_tool_error_is_an_mcp_error_result_with_hints(mcp_no_auth: FastMCP) -> None:
     """ToolError -> isError=true (MCP-conform), but text and structuredContent still carry hints and candidates."""
     result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", {"ebd_code": "E_0621", "format_version": "FV2610"}))

@@ -32,7 +32,7 @@ from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel, Field, StrictBool
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -100,7 +100,8 @@ _ASSUME_DESCRIPTION = (
     "→ Schritte 15-70 entfallen. Gleiche Prüffrage an mehreren Schritten (Hinweis in view=questions): wenn du dafür "
     "eine Antwort annimmst, dann für alle diese Schritte."
 )
-AssumeParam = Annotated[dict[str, bool] | None, Field(description=_ASSUME_DESCRIPTION)]
+# StrictBool: FastMCP validates in lax mode, which would turn "yes", "true" or 1 into True
+AssumeParam = Annotated[dict[str, StrictBool] | None, Field(description=_ASSUME_DESCRIPTION)]
 
 FormatVersionParam = Annotated[
     str | None,
