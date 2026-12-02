@@ -129,8 +129,6 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
         if name != "list_format_versions":
             assert "current" in tool.description, name  # default-FV rule
     assert "view=full" in (tools["get_ebd"].description or "")
-    for name in ("get_ebd", "get_result_code", "search_ebds"):
-        assert "ahbicht-functions" in (tools[name].description or ""), name
     assert "get_ahb" in (tools["find_ebds_by_pruefidentifikator"].description or "")
     assert '"10": false' in (tools["explain_ebd_outcomes"].description or "")
     assert "view=questions" in (tools["get_ebd"].description or "")

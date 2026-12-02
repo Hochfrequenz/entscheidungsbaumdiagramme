@@ -91,7 +91,6 @@ _FV_RULE = (
     " Ohne format_version gilt 'current' = die heute (Europe/Berlin) gültige FV, nicht die neueste;"
     " die Antwort nennt die verwendete FV."
 )
-_CONDITION_HINT = " Bedingungen in eckigen Klammern wie [931] → ahbicht-functions MCP."
 # the assume rule, word for word the same in every assume parameter (get_ebd, explain_ebd_outcomes)
 _ASSUME_DESCRIPTION = (
     "Angenommene Antworten je Entscheidungsschritt: Schrittnummer → true (Ja) / false (Nein). Nur feststehende "
@@ -259,7 +258,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         description=(
             "Volltextsuche über Name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, Hinweise und "
             "Mehrschritt-Anweisungen; alle Wörter müssen in einem EBD vorkommen. Liefert Treffer-Snippets, keine "
-            "Volldokumente. Fallback, wenn keine PID bekannt ist." + _CONDITION_HINT + _FV_RULE
+            "Volldokumente. Fallback, wenn keine PID bekannt ist." + _FV_RULE
         ),
     )
     def search_ebds(
@@ -279,7 +278,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         description=(
             "Gezielter Lookup 'Code X in EBD Y': alle Vorkommen eines Ergebnis-Codes (z.B. A04) mit Prüffrage, "
             "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt); die Prüffragen "
-            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage)." + _CONDITION_HINT + _FV_RULE
+            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage)." + _FV_RULE
         ),
     )
     def get_result_code(
@@ -303,7 +302,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             "ausdrücklichen Wunsch - groß. Mit assume zeigt jede view nur, was unter den Annahmen erreichbar bleibt; "
             "summary nennt dann removed_result_codes/remaining_result_codes. Beispiel Einspeiser: get_ebd(ebd_code="
             '"E_0622", assume={"10": false}). Gezielte Frage zu bestimmten Codes → explain_ebd_outcomes; alle Wege '
-            "zu einem Code → get_result_code." + _CONDITION_HINT + _FV_RULE
+            "zu einem Code → get_result_code." + _FV_RULE
         ),
     )
     def get_ebd(

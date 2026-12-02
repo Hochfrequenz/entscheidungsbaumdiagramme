@@ -139,15 +139,6 @@ def test_result_code_exact_match(store: EbdStore) -> None:
     assert any(s.field == "result_code" for s in hit.snippets)
 
 
-def test_condition_hint_only_if_snippet_has_condition(store: EbdStore) -> None:
-    for query in ("Anmeldung", "pruefen", "Neuanlage"):
-        resp = _search(store, query)
-        has_condition = any("[" in s.snippet and "]" in s.snippet for h in resp.hits for s in h.snippets)
-        has_hint = any("ahbicht-functions" in h for h in resp.hints)
-        if not has_condition:
-            assert not has_hint
-
-
 def test_index_is_cached(store: EbdStore) -> None:
     assert store.search_index(EdifactFormatVersion.FV2610) is store.search_index(EdifactFormatVersion.FV2610)
     assert isinstance(store.search_index(EdifactFormatVersion.FV2610), SearchIndex)

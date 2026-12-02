@@ -35,7 +35,6 @@ from ebd_mcp.responses import (
 from ebd_mcp.search import tokenize
 from ebd_mcp.store import EbdStore, UnknownEbdError
 
-_CONDITION_PATTERN = re.compile(r"\[\d+\]")
 _LEADING_NUMBER = re.compile(r"^\d+")
 _MAX_ROUTES = 20  # rebdhuhn enumerates routes of an outcome only up to this count (explain's default)
 _WILDCARD = "A**"
@@ -272,9 +271,6 @@ def _summary_hints(table: EbdTable) -> list[str]:
         hints.append(
             "This EBD has multi-step instructions (e.g. checks repeated per position); see multi_step_instructions."
         )
-    texts = [r.description for r in table.rows] + [s.note or "" for r in table.rows for s in r.sub_rows]
-    if any(_CONDITION_PATTERN.search(text) for text in texts):
-        hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
     if table.metadata.pruefidentifikatoren:
         hints.append("Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).")
     return hints
@@ -679,8 +675,6 @@ def get_result_code(
         response.hints.append("Routes are unavailable, see paths_unavailable_reason.")
     if any(o.multi_step_instructions for o in occurrences):
         response.hints.append(f"{_MULTI_STEP_HINT}: multi-step instructions apply, see multi_step_instructions.")
-    if any(_CONDITION_PATTERN.search(f"{o.question} {o.note or ''}") for o in occurrences):
-        response.hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
     return response
 
 
@@ -933,8 +927,6 @@ def search_ebds(
             "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "
             "find_ebds_by_pruefidentifikator if you know a Prüfidentifikator; fewer or shorter words help."
         )
-    if any(_CONDITION_PATTERN.search(s.snippet) for h in hits for s in h.snippets):
-        hints.append("Conditions like [NNN] can be evaluated with the ahbicht-functions MCP.")
     return SearchResponse(
         format_version=fv,
         total=len(matches),

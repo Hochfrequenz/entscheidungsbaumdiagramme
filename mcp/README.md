@@ -35,7 +35,6 @@ In `view=full` behalten angenommene Schritte beide Zeilen (gültige rebdhuhn-Zei
 
 Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
-Bedingungen in eckigen Klammern (z. B. `[931]`) werden nicht aufgelöst; dafür gibt es den ahbicht-functions MCP.
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
 
 Sprachkonvention: Tool- und Parameterbeschreibungen sind deutsch, Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) englisch.
