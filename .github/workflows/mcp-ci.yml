@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
       # strict, see [tool.mypy] in mcp/pyproject.toml
-      - run: uv run --locked --group type_check mypy src
+      - run: uv run --locked --group type_check mypy src tests
 
   pytest:
     runs-on: ubuntu-latest

@@ -210,7 +210,8 @@ def test_output_schemas_describe_the_response_model_only(mcp_no_auth: FastMCP) -
 
 
 async def _call_raw(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResult:
-    async with Client(mcp) as client:
+    client = Client(mcp)  # `async with Client(mcp) as client` would make `client` Any (untyped __aenter__)
+    async with client:
         return await client.call_tool(tool, arguments, raise_on_error=False)
 
 
@@ -480,7 +481,8 @@ def test_mcp_disabled_serves_only_healthz(no_auth_env: None, monkeypatch: pytest
 
 
 async def _server_version(mcp: FastMCP) -> str:
-    async with Client(mcp) as client:
+    client = Client(mcp)  # `async with Client(mcp) as client` would make `client` Any (untyped __aenter__)
+    async with client:
         assert client.server_info is not None
         return client.server_info.version
 

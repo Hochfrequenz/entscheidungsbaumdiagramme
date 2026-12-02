@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.outcomes import GraphUnavailableError, explain
@@ -14,9 +15,9 @@ from ebd_mcp.store import EbdStore
 from ebd_mcp.tools import explain_ebd_outcomes, get_result_code, search_ebds
 
 _TODAY = date(2026, 12, 1)
-_FV = "FV2610"
+_FV = EdifactFormatVersion.FV2610
 # FVs checked exhaustively for "every code of every EBD" (all FVs are checked for loading without warnings)
-_FVS_ALL_CODES = ("FV2610", "FV2304")
+_FVS_ALL_CODES = (EdifactFormatVersion.FV2610, EdifactFormatVersion.FV2304)
 
 
 @pytest.fixture(scope="module")
@@ -77,7 +78,7 @@ def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data
 
 
 @pytest.mark.parametrize("fv", _FVS_ALL_CODES)
-def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: str) -> None:
+def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: EdifactFormatVersion) -> None:
     checked = 0
     for table in real_store.ebds(fv):
         codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}
