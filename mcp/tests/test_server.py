@@ -534,6 +534,27 @@ def test_cross_origin_client_is_not_blocked_by_origin_guard(auth_client: TestCli
     assert response.status_code == 401  # reaches auth, not 403 Forbidden Origin
 
 
+def test_cors_preflight_for_browser_clients(auth_client: TestClient) -> None:
+    headers = {
+        "origin": "https://claude.ai",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization, content-type, mcp-protocol-version",
+    }
+    response = auth_client.options("/mcp", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    metadata = auth_client.get("/.well-known/oauth-protected-resource/mcp", headers={"origin": "https://claude.ai"})
+    assert metadata.headers["access-control-allow-origin"] == "*"
+
+
+def test_tools_are_annotated_read_only_idempotent_closed_world(mcp_no_auth: FastMCP) -> None:
+    for tool in asyncio.run(mcp_no_auth.list_tools()):
+        assert tool.annotations is not None, tool.name
+        assert tool.annotations.read_only_hint is True, tool.name
+        assert tool.annotations.idempotent_hint is True, tool.name
+        assert tool.annotations.open_world_hint is False, tool.name
+
+
 def test_foreign_host_is_rejected_by_host_guard(auth_client: TestClient) -> None:
     response = auth_client.post("/mcp", headers={**_MCP_HEADERS, "host": "evil.example"}, json=_INITIALIZE)
     assert response.status_code == 421
@@ -543,7 +564,7 @@ def test_valid_token_is_accepted(auth_client: TestClient, jwks: list[str], priva
     headers = {**_MCP_HEADERS, "authorization": f"Bearer {_token(private_key)}"}
     response = auth_client.post("/mcp", headers=headers, json=_INITIALIZE)
     assert response.status_code == 200, response.text
-    assert "mcp-session-id" in response.headers
+    assert "mcp-session-id" not in response.headers  # stateless: no session bound to one process
     assert jwks == ["https://auth.example/.well-known/jwks.json"]
 
 

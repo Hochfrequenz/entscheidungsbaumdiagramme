@@ -34,6 +34,8 @@ from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
 from pydantic import AnyHttpUrl, BaseModel, Field, StrictBool
 from starlette.applications import Starlette
+from starlette.middleware import Middleware as AsgiMiddleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -74,7 +76,9 @@ TOOL_NAMES: frozenset[str] = frozenset(
     }
 )
 
-_READ_ONLY = ToolAnnotations(read_only_hint=True)  # serialized as readOnlyHint
+# readOnlyHint/idempotentHint/openWorldHint; the spec default for openWorldHint is true, which does not fit a
+# closed data set
+_READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 
 _INSTRUCTIONS = (
     "Entscheidungsbaumdiagramme (EBD) des BDEW, maschinenlesbar, nur lesend. "
@@ -231,6 +235,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         version=_server_version(),
         auth=_build_auth(settings),
         middleware=[ToolErrorMiddleware()],
+        # an unexpected exception must not send its message to the client; ExpectedToolError still arrives
+        mask_error_details=True,
     )
 
     @mcp.tool(
@@ -414,7 +420,17 @@ def create_app() -> Starlette:
         return Starlette(routes=[Route("/healthz", healthz, methods=["GET"])])
 
     mcp = build_mcp(store, settings)
-    app = mcp.http_app(path=MCP_PATH)
+    # stateless: no session lives in the memory of one process, so restarts and replicas do not break clients
+    # (the server uses no sampling, elicitation or notifications). CORS app-wide like the sibling servers, so that
+    # browser-based MCP clients pass the preflight for /mcp and the RFC 9728 metadata.
+    cors = AsgiMiddleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=["Mcp-Session-Id", "WWW-Authenticate"],
+    )
+    app = mcp.http_app(path=MCP_PATH, stateless_http=True, middleware=[cors])
     if settings.auth_enabled:
         # Host/Origin guard around ONLY the /mcp route (defense-in-depth against DNS rebinding): allow the
         # canonical MCP host, but allowed_origins=["*"] -- the bearer token, not the Origin header, is the
