@@ -99,6 +99,8 @@ known-first-party = ["ebd_mcp"]
 ]
 
 [tool.mypy]
+strict = true
+show_error_codes = true
 disable_error_code = []
 
 [build-system]
