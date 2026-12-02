@@ -1,0 +1,120 @@
+[project]
+name = "ebd-mcp"
+version = "0.1.0"
+description = "Read-only MCP server for Entscheidungsbaumdiagramme (EBDs)"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [{ name = "Hochfrequenz Unternehmensberatung GmbH", email = "info+github@hochfrequenz.de" }]
+keywords = ["edifact", "EBD", "MCP", "Entscheidungsbaum"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+    "rebdhuhn>=1.4.1,<2",
+    "fastmcp>=4.0.0,<5",
+    "pydantic-settings",
+    "uvicorn",
+    "efoli>=2.4.2",
+    "tzdata",
+]
+
+[dependency-groups]
+tests = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "pyjwt[crypto]==2.15.1",
+]
+coverage = [
+    "coverage==7.18.0",
+    {include-group = "tests"},
+]
+linting = [
+    "ruff==0.17.6",
+]
+type_check = [
+    "mypy==2.4.1",
+    {include-group = "tests"},
+]
+dev = [
+    {include-group = "tests"},
+    {include-group = "coverage"},
+    {include-group = "linting"},
+    {include-group = "type_check"},
+]
+
+[tool.uv]
+default-groups = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+source = ["ebd_mcp"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle-error
+    "W",   # pycodestyle-warning
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "N",   # pep8-naming
+    "PL",  # pylint
+    "RUF", # ruff-specific-rules
+    "SIM", # flake8-simplify
+    "C4",  # flake8-comprehensions
+    "PTH", # flake8-use-pathlib
+    "PT",  # flake8-pytest-style
+    "RET", # flake8-return
+    "ARG", # flake8-unused-arguments
+    "TC",  # flake8-type-checking
+    "S",   # flake8-bandit
+    "PIE", # flake8-pie
+    "RSE", # flake8-raise
+    "ISC", # flake8-implicit-str-concat
+]
+ignore = [
+    "ISC001", # single-line-implicit-string-concatenation (conflicts with ruff format)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ebd_mcp"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",    # assert-used
+    "PLR2004", # magic-value-comparison
+]
+
+[tool.mypy]
+strict = true
+show_error_codes = true
+disable_error_code = []
+
+[build-system]
+requires = ["hatchling>=1.32.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ebd_mcp"]

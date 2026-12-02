@@ -1,0 +1,404 @@
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from efoli import EdifactFormatVersion
+
+from ebd_mcp import tools
+from ebd_mcp.responses import EbdListResponse, GetEbdResponse, PidResponse, SearchResponse, ToolError
+from ebd_mcp.store import EbdStore
+
+TODAY = date(2026, 12, 1)
+
+
+@pytest.fixture(scope="module")
+def store(fixture_data_dir: Path) -> EbdStore:
+    return EbdStore.load(fixture_data_dir)
+
+
+def _size(fixture_data_dir: Path, name: str) -> int:
+    return (fixture_data_dir / "FV2610" / name).stat().st_size
+
+
+def test_list_format_versions(store: EbdStore) -> None:
+    resp = tools.list_format_versions(store, TODAY)
+    entry = next(e for e in resp.format_versions if e.format_version == "FV2610")
+    assert entry.is_current
+    assert entry.is_latest
+    assert sum(e.is_current for e in resp.format_versions) == 1
+    assert resp.format_version == "FV2610"
+    assert resp.source.format_version == "FV2610"
+    assert resp.source.data_commit == store.data_info.commit
+    assert resp.source.data_date == store.data_info.date
+
+
+def test_list_format_versions_if_the_current_one_has_no_data(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it: the list must still be answered,
+    # because every unknown_format_version error sends the caller here
+    resp = tools.list_format_versions(store, date(2026, 6, 1))
+    assert resp.format_version == "FV2604"
+    assert [e.format_version for e in resp.format_versions] == ["FV2304", "FV2610"]
+    assert not any(e.is_current for e in resp.format_versions)
+    assert any("FV2604 is in force" in hint and "no EBD data" in hint for hint in resp.hints)
+
+
+def test_list_ebds_role_and_limit(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="nb")
+    assert isinstance(resp, EbdListResponse)
+    assert "E_0622" in [e.ebd_code for e in resp.ebds]
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="nb", limit=1)
+    assert isinstance(resp, EbdListResponse)
+    assert resp.truncated is True
+    assert resp.total >= 2
+    assert len(resp.ebds) == 1
+    assert resp.source.format_version == "FV2610"
+
+
+def test_list_ebds_chapter_substring(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, chapter="wim")
+    assert isinstance(resp, EbdListResponse)
+    assert [e.ebd_code for e in resp.ebds] == ["E_2000"]
+
+
+def test_list_ebds_unknown_fv(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV9999")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "unknown_format_version"
+    assert "FV2610" in resp.candidates
+
+
+def test_pid_lookup(store: EbdStore) -> None:
+    resp = tools.find_ebds_by_pruefidentifikator(store, TODAY, "55003", "FV2610")
+    assert isinstance(resp, PidResponse)
+    assert resp.format_version == "FV2610"
+    assert [e.ebd_code for e in resp.ebds] == ["E_0622", "E_0623", "E_0624"]
+    assert any("ahb-tabellen" in h for h in resp.hints)
+
+
+def test_pid_without_mapping_hits(store: EbdStore) -> None:
+    resp = tools.find_ebds_by_pruefidentifikator(store, TODAY, "55001", "FV2610")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "no_pid_mapping"
+    assert resp.message == "No EBD is mapped to Prüfidentifikator 55001 in FV2610."
+    joined = " ".join(resp.hints)
+    assert "search_ebds" in joined
+    assert "ahb-tabellen" in joined
+
+
+def test_pid_fv_without_mapping(store: EbdStore) -> None:
+    resp = tools.find_ebds_by_pruefidentifikator(store, TODAY, "55003", "FV2304")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "no_pid_mapping"
+    assert "no Prüfidentifikator mapping" in resp.message
+    assert "FV2304" in resp.message
+    assert "first format version with a Prüfidentifikator mapping is FV2610" in " ".join(resp.hints)
+
+
+def test_get_ebd_summary(store: EbdStore, fixture_data_dir: Path) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.view == "summary"
+    assert resp.format_version == "FV2610"
+    assert resp.result_codes is not None
+    assert "A04" in resp.result_codes
+    assert resp.rows is None
+    assert resp.pruefidentifikatoren is not None
+    assert "55003" in resp.pruefidentifikatoren
+    assert len(resp.model_dump_json()) < 0.25 * _size(fixture_data_dir, "E_0622.json")
+
+
+def test_get_ebd_step(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view="step", step_number=50)
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.description is not None
+    assert "Neuanlage" in resp.description
+    assert resp.sub_rows is not None
+    yes = next(s for s in resp.sub_rows if s.answer == "ja")
+    assert yes.result_code == "A04"
+    assert resp.source.step_numbers == ["50"]
+
+
+def test_get_ebd_step_unknown(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view="step", step_number="999")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "unknown_step"
+    assert "50" in resp.candidates
+    assert len(resp.candidates) == 38
+
+
+def test_get_ebd_step_missing(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view="step")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "missing_step_number"
+
+
+def test_get_ebd_step_multi_step_instructions(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0210", view="step", step_number="310")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in resp.multi_step_instructions] == ["300"]
+
+
+def test_get_ebd_full(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "e0622", view="full")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.rows is not None
+    assert len(resp.rows) == 38
+
+
+def test_get_ebd_tableless(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_2000")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.ebd.has_table is False
+    assert resp.remark
+
+
+def test_get_ebd_errors(store: EbdStore) -> None:
+    bad = tools.get_ebd(store, TODAY, "hello")
+    assert isinstance(bad, ToolError)
+    assert bad.error == "invalid_ebd_code"
+    unknown = tools.get_ebd(store, TODAY, "E_0623", format_version="FV2304")
+    assert isinstance(unknown, ToolError)
+    assert unknown.error == "unknown_ebd"
+    assert "FV2610" in " ".join(unknown.hints)
+    fv = tools.get_ebd(store, TODAY, "E_0622", format_version="nope")
+    assert isinstance(fv, ToolError)
+    assert fv.error == "unknown_format_version"
+
+
+def test_latest_fv_is_accepted_with_not_in_force_hint(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, date(2026, 6, 1), "E_0622", format_version="latest")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.format_version == "FV2610"
+    assert any("FV2610 is not in force yet" in h for h in resp.hints)
+
+
+def test_empty_fv_is_current(store: EbdStore) -> None:
+    # the fixtures have data for FV2304 and FV2610; in June 2023 FV2304 was in force
+    resp = tools.list_ebds(store, date(2023, 6, 1), format_version="")
+    assert not isinstance(resp, ToolError)
+    assert resp.format_version == "FV2304"
+
+
+def test_current_fv_without_data_is_an_error(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it
+    resp = tools.list_ebds(store, date(2026, 6, 1))
+    assert isinstance(resp, ToolError)
+    assert resp.error == "unknown_format_version"
+    assert resp.candidates == ["FV2304", "FV2610"]
+
+
+def test_future_fv_hint(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, date(2026, 6, 1), "E_0622", format_version="FV2610")
+    assert isinstance(resp, GetEbdResponse)
+    assert any("FV2610 is not in force yet (valid from 2026-10-01)." in h for h in resp.hints)
+
+
+# --- what-if: get_ebd with assume, view=questions, list limits ----------------------------------------------------
+
+_BRANCH_10_YES = {"15", "16", "18", "19", "20", "22", "25", "26", "27", "28", "30", "50", "60", "70"}
+_FEEDER_CODES = {"A21", "A24", "A25", "A27", "A28", "A29", "A30", "A31", "A32", "A34", "A35", "A44", "A45"}
+_FEEDER = {"10": False}
+_EEG_FEEDER = {"10": False, "405": False, "605": False, "805": False}
+_SAME_QUESTION = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
+
+
+def _get(store: EbdStore, **kwargs: Any) -> GetEbdResponse:
+    resp = tools.get_ebd(store, TODAY, "E_0622", "FV2610", **kwargs)
+    assert isinstance(resp, GetEbdResponse), resp
+    return resp
+
+
+def test_get_ebd_questions(store: EbdStore) -> None:
+    resp = _get(store, view="questions")
+    assert resp.view == "questions"
+    assert resp.steps is not None
+    assert len(resp.steps) == 38
+    assert resp.steps[0].step_number == "10"
+    assert "verbrauchende" in resp.steps[0].question
+    assert all(s.is_decision for s in resp.steps)  # every step of E_0622 has a Ja and a Nein answer
+    assert resp.rows is None
+    assert resp.result_codes is None
+    dumped = resp.model_dump_json()
+    assert "A04" not in dumped
+    assert "subsequent_step_number" not in dumped
+
+
+def test_get_ebd_questions_same_question_hint(store: EbdStore) -> None:
+    """405 says 'Nicht-EEG-/- KWKG', 605/805 'Nicht-EEG-/-KWKG': still the same question."""
+    hints = _get(store, view="questions").hints
+    assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in hints
+    assert f"Same question at steps 406, 610, 806{_SAME_QUESTION}" in hints
+
+
+def test_get_ebd_questions_with_assume(store: EbdStore) -> None:
+    resp = _get(store, view="questions", assume=_FEEDER)
+    assert resp.steps is not None
+    numbers = [s.step_number for s in resp.steps]
+    assert numbers[0] == "10"
+    assert not set(numbers) & _BRANCH_10_YES
+    assert len(numbers) == 38 - len(_BRANCH_10_YES)
+    # a group whose steps are all assumed needs no hint
+    hints = _get(store, view="questions", assume=_EEG_FEEDER).hints
+    assert not any("405, 605, 805" in h for h in hints)
+
+
+def test_get_ebd_full_with_assume(store: EbdStore) -> None:
+    resp = _get(store, view="full", assume=_FEEDER)
+    assert resp.rows is not None
+    steps = {str(r.step_number) for r in resp.rows}
+    assert not steps & _BRANCH_10_YES
+    row10 = next(r for r in resp.rows if str(r.step_number) == "10")
+    # the assumed step keeps both sub-rows (valid rebdhuhn row); a hint names the one that is not taken
+    assert [(s.check_result.result, s.check_result.subsequent_step_number) for s in row10.sub_rows] == [
+        (True, "15"),
+        (False, "220"),
+    ]
+    assert any(h.startswith("Step 10 is assumed 'nein'; its 'ja' sub-row") for h in resp.hints)
+    codes = {
+        str(s.result_code)
+        for r in resp.rows
+        for s in r.sub_rows
+        if s.result_code is not None and not _excluded(r.step_number, s.check_result.result, _FEEDER)
+    }
+    assert codes <= _FEEDER_CODES
+    assert any("10=nein" in h for h in resp.hints)
+    assert len(store.get(EdifactFormatVersion.FV2610, "E_0622").rows) == 38  # the store is untouched
+
+
+def _excluded(step: object, answer: bool | None, assume: dict[str, bool]) -> bool:
+    assumed = assume.get(str(step))
+    return assumed is not None and answer is not None and answer is not assumed
+
+
+def test_get_ebd_full_with_assume_eeg_feeder(store: EbdStore) -> None:
+    resp = _get(store, view="full", assume=_EEG_FEEDER)
+    assert resp.rows is not None
+    codes = {
+        str(s.result_code)
+        for r in resp.rows
+        for s in r.sub_rows
+        if s.result_code is not None and not _excluded(r.step_number, s.check_result.result, _EEG_FEEDER)
+    }
+    assert codes <= _FEEDER_CODES - {"A30", "A34", "A35"}
+    assert sum("sub-row" in h for h in resp.hints) == 4
+
+
+def test_get_ebd_full_with_assume_keeps_only_reachable_multi_step_instructions(store: EbdStore) -> None:
+    plain = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full")
+    assert isinstance(plain, GetEbdResponse)
+    assert plain.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in plain.multi_step_instructions] == ["300", "500", "510"]
+    # 390 = Ja ends the check: 500 and 510 cannot be reached any more
+    resp = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full", assume={"390": True})
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in resp.multi_step_instructions] == ["300"]
+    gone = tools.get_ebd(store, TODAY, "E_0210", "FV2610", view="full", assume={"140": True})
+    assert isinstance(gone, GetEbdResponse)
+    assert gone.multi_step_instructions is None
+
+
+def test_get_ebd_summary_with_assume(store: EbdStore) -> None:
+    resp = _get(store, assume=_FEEDER)
+    assert resp.removed_result_codes is not None
+    assert resp.remaining_result_codes is not None
+    assert set(resp.removed_result_codes) >= {"A02", "A04", "A05", "A06", "A07", "A08", "A09", "A37", "A46", "A47"}
+    assert set(resp.remaining_result_codes) == _FEEDER_CODES
+    assert resp.unreachable_step_count == len(_BRANCH_10_YES)
+    assert resp.assumed_answers is not None
+    [assumed] = resp.assumed_answers
+    assert (assumed.step_number, assumed.answer) == ("10", "nein")
+    assert "verbrauchende" in assumed.question
+    hint = next(h for h in resp.hints if "10=nein" in h)
+    assert "14 of 38 steps" in hint
+    assert "10 result codes" in hint
+    assert resp.source.step_numbers == ["10"]
+
+
+def test_get_ebd_summary_with_assume_lists_only_remaining_result_codes_and_instructions(store: EbdStore) -> None:
+    resp = _get(store, assume=_FEEDER)
+    assert resp.result_codes == resp.remaining_result_codes
+    plain = tools.get_ebd(store, TODAY, "E_0210", "FV2610")
+    assert isinstance(plain, GetEbdResponse)
+    assert plain.multi_step_instructions is not None
+    assumed = tools.get_ebd(store, TODAY, "E_0210", "FV2610", assume={"390": True})
+    assert isinstance(assumed, GetEbdResponse)
+    assert assumed.multi_step_instructions is not None
+    assert [m.first_step_number_affected for m in assumed.multi_step_instructions] == ["300"]
+
+
+def test_assumed_but_unreachable_step_gets_no_effect_hint(store: EbdStore) -> None:
+    assume = {"10": False, "50": True}
+    notice = "Step 50 is assumed but unreachable under the other assumptions; the assumption has no effect."
+    for view in ("full", "summary"):
+        resp = _get(store, view=view, assume=assume)
+        assert notice in resp.hints
+        assert not any(h.startswith("Step 50 is assumed 'ja'") for h in resp.hints)
+    full = _get(store, view="full", assume=assume)
+    assert any(h.startswith("Step 10 is assumed 'nein'; its 'ja' sub-row") for h in full.hints)
+
+
+def test_get_ebd_summary_eeg_feeder(store: EbdStore) -> None:
+    feeder = _get(store, assume=_FEEDER)
+    eeg = _get(store, assume=_EEG_FEEDER)
+    assert feeder.removed_result_codes is not None
+    assert eeg.removed_result_codes is not None
+    assert set(eeg.removed_result_codes) - set(feeder.removed_result_codes) == {"A30", "A34", "A35"}
+
+
+def test_get_ebd_without_assume_has_no_what_if_fields(store: EbdStore) -> None:
+    resp = _get(store)
+    assert resp.assumed_answers is None
+    assert resp.removed_result_codes is None
+    assert _get(store, assume={}) == resp
+
+
+def test_get_ebd_step_with_assume(store: EbdStore) -> None:
+    err = tools.get_ebd(store, TODAY, "E_0622", "FV2610", view="step", step_number="50", assume=_FEEDER)
+    assert isinstance(err, ToolError)
+    assert err.error == "step_unreachable"
+    assert "50" in err.message
+    assumed = _get(store, view="step", step_number="10", assume=_FEEDER)
+    assert assumed.sub_rows is not None
+    assert [(s.answer, s.subsequent_step_number, s.excluded_by_assumption) for s in assumed.sub_rows] == [
+        ("ja", "15", True),
+        ("nein", "220", False),
+    ]
+    other = _get(store, view="step", step_number="220", assume=_FEEDER)
+    assert other.sub_rows is not None
+    assert not any(s.excluded_by_assumption for s in other.sub_rows)
+    plain = _get(store, view="step", step_number="10")
+    assert plain.sub_rows is not None
+    assert not any(s.excluded_by_assumption for s in plain.sub_rows)
+    assert any("10=nein" in h for h in assumed.hints)
+    unknown = tools.get_ebd(store, TODAY, "E_0622", "FV2610", view="step", step_number="999", assume=_FEEDER)
+    assert isinstance(unknown, ToolError)
+    assert unknown.error == "unknown_step"
+
+
+def test_get_ebd_assume_errors(store: EbdStore) -> None:
+    invalid = tools.get_ebd(store, TODAY, "E_0622", "FV2610", assume={"999": True})
+    assert isinstance(invalid, ToolError)
+    assert invalid.error == "invalid_assume"
+    no_table = tools.get_ebd(store, TODAY, "E_2000", "FV2610", assume={"10": True})
+    assert isinstance(no_table, ToolError)
+    assert no_table.error == "no_table"
+    no_graph = tools.get_ebd(store, TODAY, "E_0404", "FV2304", assume={"1": True})
+    assert isinstance(no_graph, ToolError)
+    assert no_graph.error == "graph_unavailable"
+
+
+def test_list_ebds_limit_is_capped(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", limit=1000)
+    assert isinstance(resp, EbdListResponse)
+    assert resp.limit == 100
+    assert len(resp.ebds) <= 100
+    assert any("limit" in h and "100" in h for h in resp.hints)
+
+
+def test_search_ebds_limit_is_capped(store: EbdStore) -> None:
+    resp = tools.search_ebds(store, TODAY, "Anmeldung", "FV2610", limit=1000)
+    assert isinstance(resp, SearchResponse)
+    assert any("limit" in h and "100" in h for h in resp.hints)

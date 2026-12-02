@@ -1,0 +1,92 @@
+name: "MCP CI"
+
+on:
+  # Callable so the MCP release pipeline can gate publishing on the SAME checks.
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "mcp/**"
+      - ".github/workflows/mcp-ci.yml"
+  pull_request:
+    paths:
+      - "mcp/**"
+      - ".github/workflows/mcp-ci.yml"
+
+defaults:
+  run:
+    working-directory: mcp
+
+jobs:
+  ruff-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv run --locked --group linting ruff check
+
+  ruff-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv run --locked --group linting ruff format --check
+
+  mypy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      # strict, see [tool.mypy] in mcp/pyproject.toml
+      - run: uv run --locked --group type_check mypy src tests
+
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv run --locked --group tests pytest
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - uses: astral-sh/setup-uv@v10.4.0
+      # threshold: fail_under in [tool.coverage.report] in mcp/pyproject.toml
+      - run: uv run --locked --group coverage coverage run -m pytest
+      - run: uv run --locked --group coverage coverage report
+
+  docker:
+    needs: [ruff-check, ruff-format, mypy, pytest, coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - name: Build image
+        run: docker build . --tag ebd-mcp:ci --build-arg VERSION=ci
+      - name: Start container (auth disabled, CI only)
+        run: docker run -d --name ebd-mcp-ci -p 8000:8000 -e MCP_AUTH_DISABLED=true ebd-mcp:ci
+      - name: Wait for /healthz
+        run: |
+          for _ in $(seq 1 60); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)" = "200" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "healthz did not return 200 within 60 s" >&2
+          docker logs ebd-mcp-ci
+          exit 1
+      - name: Verify MCP endpoint
+        run: scripts/verify-mcp.sh http://localhost:8000
+      - name: Remove container
+        if: always()
+        run: docker rm -f ebd-mcp-ci

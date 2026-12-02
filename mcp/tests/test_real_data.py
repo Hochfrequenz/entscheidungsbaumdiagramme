@@ -1,0 +1,166 @@
+"""Acceptance tests against the full real data (submodule ``mcp/data``); skipped if it is not checked out."""
+
+import logging
+from datetime import date
+from pathlib import Path
+
+import pytest
+from efoli import EdifactFormatVersion
+from rebdhuhn import convert_table_to_graph
+from rebdhuhn.models import EbdOutcomes
+from rebdhuhn.outcomes import explain_outcomes
+
+from ebd_mcp.format_versions import today_berlin
+from ebd_mcp.outcomes import explain
+from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.store import EbdStore
+from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
+
+_TODAY = date(2026, 12, 1)
+_FV = EdifactFormatVersion.FV2610
+# FVs checked exhaustively for "every code of every EBD" (all FVs are checked for loading without warnings)
+_FVS_ALL_CODES = (EdifactFormatVersion.FV2610, EdifactFormatVersion.FV2304)
+_SAME_QUESTION = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
+
+
+@pytest.fixture(scope="module")
+def real_store(real_data_dir: Path) -> EbdStore:
+    return EbdStore.load(real_data_dir)
+
+
+def test_acceptance_example_in_two_calls(real_store: EbdStore) -> None:
+    """Spec §9: 'Anmeldung ablehnbar' -> E_0622 -> A04 -> step 50, 'Falscher Prozess'."""
+    found = search_ebds(real_store, _TODAY, "Anmeldung ablehnbar", _FV)
+    assert isinstance(found, SearchResponse)
+    assert "E_0622" in [hit.brief.ebd_code for hit in found.hits]
+    result = get_result_code(real_store, _TODAY, "E_0622", "A04", _FV)
+    assert isinstance(result, ResultCodeResponse)
+    assert [o.step_number for o in result.occurrences] == ["50"]
+    assert "Falscher Prozess" in result.model_dump_json()
+
+
+def test_all_format_versions_load_without_warnings(real_data_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        store = EbdStore.load(real_data_dir)
+    skipped = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert skipped == []
+    assert all(store.ebds(v.format_version) for v in store.format_versions.versions)
+
+
+def test_efoli_and_the_data_know_the_same_format_versions(real_store: EbdStore, real_data_dir: Path) -> None:
+    """
+    efoli and the data submodule are bumped independently (both by dependabot). This fails CI if they are out of
+    step: a data directory efoli does not know yet is not loaded, and a format version in force without data makes
+    every call without format_version an error.
+    The second check depends on today's date on purpose: it turns red on the day a format version comes into force
+    for which the data submodule has no directory yet, which is the day the server would start answering with errors.
+    """
+    directories = sorted(path.name for path in real_data_dir.glob("FV*") if path.is_dir())
+    assert [v.format_version for v in real_store.format_versions.versions] == directories
+    in_force = real_store.format_versions.in_force(today_berlin())
+    assert in_force in directories, f"{in_force} is in force today, but mcp/data has no directory for it"
+
+
+def test_precomputed_outcomes_match_the_installed_rebdhuhn(real_store: EbdStore) -> None:
+    """
+    The server serves the committed *.outcomes.json instead of computing them. They must equal what the installed
+    rebdhuhn computes, for every format version that has them; otherwise a bump of rebdhuhn or of the data lets the
+    served outcomes drift from the computed ones (what-if calls and old format versions are still computed).
+    """
+    compared = 0
+    mismatches: list[str] = []
+    for info in real_store.format_versions.versions:
+        fv = info.format_version
+        for table in real_store.ebds(fv):
+            code = table.metadata.ebd_code
+            path = real_store.outcomes_file(fv, code)
+            if path is None:
+                continue
+            stored = EbdOutcomes.model_validate_json(path.read_bytes())
+            try:
+                computed = explain_outcomes(convert_table_to_graph(table))
+            except Exception as exc:
+                mismatches.append(f"{fv} {code}: {type(exc).__name__}")
+                continue
+            compared += 1
+            if stored != computed:
+                diff = [k for k in type(stored).model_fields if getattr(stored, k) != getattr(computed, k)]
+                mismatches.append(f"{fv} {code}: {','.join(diff)}")
+    assert compared > 0, "no *.outcomes.json found"
+    assert mismatches == [], f"{len(mismatches)} differ: {mismatches[:10]}"
+
+
+@pytest.mark.parametrize("fv", _FVS_ALL_CODES)
+def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: EdifactFormatVersion) -> None:
+    checked = 0
+    for table in real_store.ebds(fv):
+        codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}
+        for code in codes:
+            result = get_result_code(real_store, _TODAY, table.metadata.ebd_code, str(code), fv)
+            assert not isinstance(result, ToolError), (table.metadata.ebd_code, code, result)
+            # Real data also has codes whose routes are too many / loop: then none are listed, but the response
+            # says so (routes_truncated + hint) instead of silently returning nothing.
+            explained = result.routes or result.paths_unavailable_reason or (result.routes_truncated and result.hints)
+            assert explained, (table.metadata.ebd_code, code)
+            checked += 1
+    assert checked > 0
+
+
+@pytest.mark.parametrize("ebd_code", ["E_0406", "E_0407"])
+def test_get_result_code_is_small_compared_to_the_ebd_file(
+    real_store: EbdStore, real_data_dir: Path, ebd_code: str
+) -> None:
+    """The largest invoice EBDs: every single-code lookup must stay far below the size of the raw table."""
+    size = (real_data_dir / _FV / f"{ebd_code}.json").stat().st_size
+    table = real_store.get(_FV, ebd_code)
+    codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}
+    largest = 0
+    for code in codes:
+        result = get_result_code(real_store, _TODAY, ebd_code, code, _FV)
+        assert isinstance(result, ResultCodeResponse)
+        largest = max(largest, len(result.model_dump_json().encode("utf-8")))
+    assert largest < 0.2 * size
+
+
+def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
+    """Step 405 says 'Nicht-EEG-/- KWKG', 605/805 'Nicht-EEG-/-KWKG': grouped as one question."""
+    resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in resp.hints
+
+
+def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
+    """The example of the tool descriptions: a feeder (step 10 = Nein), additionally an EEG plant (405/605/805)."""
+    feeder = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False})
+    assert isinstance(feeder, GetEbdResponse)
+    assert feeder.remaining_result_codes == [
+        "A21", "A24", "A25", "A27", "A28", "A29", "A30", "A31", "A32", "A34", "A35", "A44", "A45"
+    ]  # fmt: skip
+    assert feeder.removed_result_codes == ["A02", "A04", "A05", "A06", "A07", "A08", "A09", "A37", "A46", "A47"]
+    eeg = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False, "405": False, "605": False, "805": False})
+    assert isinstance(eeg, GetEbdResponse)
+    assert eeg.remaining_result_codes is not None
+    assert set(feeder.remaining_result_codes) - set(eeg.remaining_result_codes) == {"A30", "A34", "A35"}
+
+
+def _largest_code(real_store: EbdStore, ebd_code: str) -> str:
+    """The result code with the largest explain answer (most certain steps)."""
+    outcomes = explain(real_store, _FV, ebd_code)
+    coded = [o for o in outcomes.outcomes if o.result_code]
+    return str(max(coded, key=lambda o: len(o.certain_steps)).result_code)
+
+
+def test_explain_one_code_is_small_on_real_data(real_store: EbdStore, real_data_dir: Path) -> None:
+    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
+    result = explain_ebd_outcomes(
+        real_store, _TODAY, "E_0406", [_largest_code(real_store, "E_0406")], format_version=_FV
+    )
+    assert isinstance(result, ExplainResponse)
+    assert len(result.model_dump_json().encode("utf-8")) < 0.1 * size
+
+
+def test_questions_view_is_small_on_real_data(real_store: EbdStore, real_data_dir: Path) -> None:
+    size = (real_data_dir / _FV / "E_0406.json").stat().st_size
+    result = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
+    assert isinstance(result, GetEbdResponse)
+    assert len(result.model_dump_json().encode("utf-8")) < 0.5 * size
