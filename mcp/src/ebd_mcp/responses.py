@@ -1,9 +1,9 @@
 """Pydantic response models of the MCP tools (EBD models themselves come from rebdhuhn)."""
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from rebdhuhn.models import EbdDocumentReleaseInformation, EbdTableRow, MultiStepInstruction
 
 from ebd_mcp.search import Hit
@@ -78,11 +78,16 @@ class EbdListResponse(_Model):
     source: Source
 
 
+# five digits; the input may have surrounding whitespace, which the tool strips
+PRUEFIDENTIFIKATOR_INPUT = r"^\s*\d{5}\s*$"
+Pruefidentifikator = Annotated[str, Field(pattern=r"^\d{5}$")]
+
+
 class PidResponse(_Model):
     """Answer of find_ebds_by_pruefidentifikator."""
 
     format_version: str
-    pruefidentifikator: str
+    pruefidentifikator: Pruefidentifikator
     ebds: list[EbdBrief]
     hints: list[str] = []
     source: Source
@@ -127,7 +132,7 @@ class GetEbdResponse(_Model):
     hints: list[str] = []
     # summary
     remark: str | None = None
-    pruefidentifikatoren: list[str] | None = None
+    pruefidentifikatoren: list[Pruefidentifikator] | None = None
     result_codes: list[str] | None = None
     # summary, step (relevant ones) and full
     multi_step_instructions: list[MultiStepInstruction] | None = None

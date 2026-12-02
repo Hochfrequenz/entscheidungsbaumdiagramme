@@ -258,6 +258,43 @@ async def _call_raw(mcp: FastMCP, tool: str, arguments: dict[str, Any]) -> CallT
         return await client.call_tool(tool, arguments, raise_on_error=False)
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        pytest.param("list_ebds", {"limit": -5}, id="negative_limit"),
+        pytest.param("list_ebds", {"limit": 101}, id="limit_above_max"),
+        pytest.param("list_ebds", {"offset": -1}, id="negative_offset"),
+        pytest.param("get_ebd", {"ebd_code": "E" * 100_000}, id="long_ebd_code"),
+        pytest.param("get_ebd", {"ebd_code": "E_0622", "format_version": "F" * 11}, id="long_format_version"),
+        pytest.param("search_ebds", {"query": "x" * 501}, id="long_query"),
+        pytest.param("find_ebds_by_pruefidentifikator", {"pruefidentifikator": "5500"}, id="four_digit_pid"),
+        pytest.param(
+            "get_result_code", {"ebd_code": "E_0622", "result_code": "A04", "max_routes": 21}, id="max_routes"
+        ),
+        pytest.param(
+            "explain_ebd_outcomes",
+            {"ebd_code": "E_0622", "result_codes": [f"A{i:02}" for i in range(51)]},
+            id="too_many_result_code_items",
+        ),
+    ],
+)
+def test_schema_limits_reject_bad_input(mcp_no_auth: FastMCP, tool: str, arguments: dict[str, Any]) -> None:
+    """Limits live in the JSON schema: FastMCP rejects the call before the tool runs, and the error stays short."""
+    result = asyncio.run(_call_raw(mcp_no_auth, tool, arguments))
+    assert result.is_error is True
+    assert result.structured_content is None
+    assert isinstance(result.content[0], TextContent)
+    assert len(result.content[0].text) < 2_000
+
+
+def test_pid_with_surrounding_whitespace_is_accepted(mcp_no_auth: FastMCP) -> None:
+    arguments = {"pruefidentifikator": " 55003 ", "format_version": "FV2610"}
+    result = asyncio.run(_call_raw(mcp_no_auth, "find_ebds_by_pruefidentifikator", arguments))
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["pruefidentifikator"] == "55003"
+
+
 @pytest.mark.parametrize("value", ["true", "ja", 1, 2])
 def test_assume_accepts_only_real_booleans(mcp_no_auth: FastMCP, value: object) -> None:
     """FastMCP validates in lax mode; StrictBool keeps "true" or 1 from being read as "ja"."""

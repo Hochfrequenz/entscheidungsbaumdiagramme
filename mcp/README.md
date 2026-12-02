@@ -21,7 +21,8 @@ Ohne `format_version` gilt die heute (Europe/Berlin) gültige Formatversion (`cu
 | `get_ebd`                         | Der Baum: `view=summary` (Default), `view=questions` (alle Prüffragen, Einstieg für Annahmen), `view=step` (ein Schritt) oder `view=full` (groß, nur auf Wunsch); mit `assume` gefiltert. |
 | `explain_ebd_outcomes`            | Gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes (`result_codes` Pflicht, 1-10): bleiben sie unter `assume` erreichbar?                                                          |
 
-`list_ebds` und `search_ebds` liefern höchstens 100 Einträge je Aufruf (größere `limit` werden mit Hinweis auf 100 gesetzt).
+`list_ebds` und `search_ebds` liefern höchstens 100 Einträge je Aufruf.
+Die Eingabegrenzen stehen im JSON-Schema der Tools (`limit` 0–100, `offset` ≥ 0, `max_routes` 0–20, Codes und Formatversion höchstens 10 Zeichen, `query` höchstens 500, Prüfidentifikator 5 Ziffern); FastMCP lehnt Verstöße ab, bevor das Tool läuft.
 
 ### Was-wäre-wenn (`assume`)
 

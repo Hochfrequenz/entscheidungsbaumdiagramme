@@ -40,6 +40,7 @@ from starlette.routing import Route
 from ebd_mcp import tools
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.responses import (
+    PRUEFIDENTIFIKATOR_INPUT,
     EbdListResponse,
     ExplainResponse,
     FormatVersionsResponse,
@@ -91,6 +92,15 @@ _FV_RULE = (
     " Ohne format_version gilt 'current' = die heute (Europe/Berlin) gültige FV, nicht die neueste;"
     " die Antwort nennt die verwendete FV."
 )
+# input limits; they end up in the JSON schema, so FastMCP rejects bad values before a tool runs
+_MAX_CODE_LENGTH = 10  # EBD code, result code, step number, format version (an ISO date has 10 characters)
+_MAX_FILTER_LENGTH = 100  # chapter, role
+_MAX_QUERY_LENGTH = 500
+_MAX_LIMIT = 100
+_MAX_ROUTES = 20
+_MAX_RESULT_CODE_ITEMS = 50  # a hard cap; more than 10 distinct codes get too_many_result_codes with a hint
+_MAX_ASSUMPTIONS = 100
+
 # the assume rule, word for word the same in every assume parameter (get_ebd, explain_ebd_outcomes)
 _ASSUME_DESCRIPTION = (
     "Angenommene Antworten je Entscheidungsschritt: Schrittnummer → true (Ja) / false (Nein). Nur feststehende "
@@ -101,7 +111,10 @@ _ASSUME_DESCRIPTION = (
     "eine Antwort annimmst, dann für alle diese Schritte."
 )
 # StrictBool: FastMCP validates in lax mode, which would turn "yes", "true" or 1 into True
-AssumeParam = Annotated[dict[str, StrictBool] | None, Field(description=_ASSUME_DESCRIPTION)]
+AssumeParam = Annotated[
+    dict[Annotated[str, Field(max_length=_MAX_CODE_LENGTH)], StrictBool] | None,
+    Field(description=_ASSUME_DESCRIPTION, max_length=_MAX_ASSUMPTIONS),
+]
 
 FormatVersionParam = Annotated[
     str | None,
@@ -109,15 +122,25 @@ FormatVersionParam = Annotated[
         description=(
             "Formatversion: 'FVxxxx' (z.B. FV2610), 'current', 'latest' (neueste bekannte, ggf. noch nicht in Kraft) "
             "oder ISO-Datum 'YYYY-MM-DD' (FV, die an dem Tag gilt). Default: current (heute gültige FV, nicht latest)."
-        )
+        ),
+        max_length=_MAX_CODE_LENGTH,
     ),
 ]
-EbdCodeParam = Annotated[str, Field(description="EBD-Kennung, z.B. 'E_0622' (auch 'E0622', 'e 622').")]
-ChapterParam = Annotated[
-    str | None, Field(description="Filter Kapitel (Teilstring, ohne Groß-/Kleinschreibung), z.B. 'GPKE'.")
+EbdCodeParam = Annotated[
+    str, Field(description="EBD-Kennung, z.B. 'E_0622' (auch 'E0622', 'e 622').", max_length=_MAX_CODE_LENGTH)
 ]
-RoleParam = Annotated[str | None, Field(description="Filter Rolle (exakt, ohne Groß-/Kleinschreibung), z.B. 'NB'.")]
-LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20, max. 100).")]
+ChapterParam = Annotated[
+    str | None,
+    Field(
+        description="Filter Kapitel (Teilstring, ohne Groß-/Kleinschreibung), z.B. 'GPKE'.",
+        max_length=_MAX_FILTER_LENGTH,
+    ),
+]
+RoleParam = Annotated[
+    str | None,
+    Field(description="Filter Rolle (exakt, ohne Groß-/Kleinschreibung), z.B. 'NB'.", max_length=_MAX_FILTER_LENGTH),
+]
+LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20, max. 100).", ge=0, le=_MAX_LIMIT)]
 
 
 def _server_version() -> str:
@@ -234,7 +257,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         chapter: ChapterParam = None,
         role: RoleParam = None,
         limit: LimitParam = 20,
-        offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).")] = 0,
+        offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).", ge=0)] = 0,
     ) -> EbdListResponse:
         return _unwrap(tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset))
 
@@ -248,7 +271,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ),
     )
     def find_ebds_by_pruefidentifikator(
-        pruefidentifikator: Annotated[str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.")],
+        pruefidentifikator: Annotated[
+            str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.", pattern=PRUEFIDENTIFIKATOR_INPUT)
+        ],
         format_version: FormatVersionParam = None,
     ) -> PidResponse:
         return _unwrap(tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version))
@@ -264,7 +289,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     )
     def search_ebds(
         query: Annotated[
-            str, Field(description="Suchwörter, z.B. 'Anmeldung ablehnbar' (max. 500 Zeichen, 20 Wörter).")
+            str,
+            Field(
+                description="Suchwörter, z.B. 'Anmeldung ablehnbar' (max. 500 Zeichen, 20 Wörter).",
+                max_length=_MAX_QUERY_LENGTH,
+            ),
         ],
         format_version: FormatVersionParam = None,
         chapter: ChapterParam = None,
@@ -284,10 +313,10 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     )
     def get_result_code(
         ebd_code: EbdCodeParam,
-        result_code: Annotated[str, Field(description="Ergebnis-Code, z.B. 'A04'.")],
+        result_code: Annotated[str, Field(description="Ergebnis-Code, z.B. 'A04'.", max_length=_MAX_CODE_LENGTH)],
         format_version: FormatVersionParam = None,
         max_routes: Annotated[
-            int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).")
+            int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).", ge=0, le=_MAX_ROUTES)
         ] = 5,
     ) -> ResultCodeResponse:
         return _unwrap(tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes))
@@ -316,7 +345,10 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
                 "step_number) oder full (nur auf Wunsch, groß)."
             ),
         ] = "summary",
-        step_number: Annotated[str | int | None, Field(description="Schrittnummer für view=step, z.B. '50'.")] = None,
+        step_number: Annotated[
+            Annotated[str, Field(max_length=_MAX_CODE_LENGTH)] | int | None,
+            Field(description="Schrittnummer für view=step, z.B. '50'."),
+        ] = None,
         assume: AssumeParam = None,
     ) -> GetEbdResponse:
         return _unwrap(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
@@ -337,10 +369,12 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     def explain_ebd_outcomes(
         ebd_code: EbdCodeParam,
         result_codes: Annotated[
-            list[str] | None,  # None only so that a missing value reaches the ToolError hints
+            # None only so that a missing value reaches the ToolError hints
+            list[Annotated[str, Field(max_length=_MAX_CODE_LENGTH)]] | None,
             Field(
                 description="Pflicht: 1 bis 10 Ergebnis-Codes, z.B. ['A04']. Alle Codes eines EBD: get_ebd "
-                "(view=summary)."
+                "(view=summary).",
+                max_length=_MAX_RESULT_CODE_ITEMS,
             ),
         ] = None,
         assume: AssumeParam = None,
