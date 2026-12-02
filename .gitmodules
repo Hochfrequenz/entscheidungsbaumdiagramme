@@ -4,6 +4,9 @@
 [submodule "static/companystylesheet"]
 	path = static/companystylesheet
 	url = https://github.com/Hochfrequenz/companystylesheet
+# Same repository as static/ebd, on purpose: the MCP image is built from the context mcp/ (the web image ignores
+# mcp/), and the website build deletes files in static/ebd (old format versions, *.outcomes.json; see
+# src/lib/data/retired-ebds.js) that the MCP server serves. Dependabot bumps both in one pull request.
 [submodule "mcp/data"]
 	path = mcp/data
 	url = https://github.com/Hochfrequenz/machine-readable_entscheidungsbaumdiagramme.git

@@ -22,6 +22,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # the EBD data of the website and of the MCP server (same repository) move together
+      ebd-data:
+        patterns:
+          - "static/ebd"
+          - "mcp/data"
 
   # Python dependencies of the MCP server (mcp/)
   - package-ecosystem: "uv"
