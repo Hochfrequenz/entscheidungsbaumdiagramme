@@ -16,3 +16,5 @@ data/**/*.svg
 data/**/*.dot
 data/**/*.puml
 data/**/*.md
+.env
+.env.example

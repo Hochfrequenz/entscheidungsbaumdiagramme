@@ -76,6 +76,8 @@ MCP_AUTH_DISABLED=true EBD_DATA_DIR=./data uv run uvicorn ebd_mcp.server:create_
 # MCP unter http://localhost:8000/mcp (ohne Auth), Health unter http://localhost:8000/healthz
 ```
 
+Statt der Variablen auf der Kommandozeile geht auch eine `.env` im Verzeichnis `mcp/`; Vorlage: `.env.example`.
+
 Als Container (Build-Kontext ist `mcp/`):
 
 ```sh
