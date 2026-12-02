@@ -103,10 +103,12 @@ class EbdStore:
         format_versions: FormatVersions,
         data_info: DataInfo,
         tables: dict[EdifactFormatVersion, dict[str, EbdTable]],
+        outcomes_files: dict[EdifactFormatVersion, dict[str, Path]] | None = None,
     ):
         self.format_versions = format_versions
         self.data_info = data_info
         self._tables = tables
+        self._outcomes_files = outcomes_files or {}
         self._search_indexes: dict[EdifactFormatVersion, SearchIndex] = {}
         self._pid_index: dict[EdifactFormatVersion, dict[str, list[EbdTable]]] = {}
         for fv, by_code in tables.items():
@@ -131,6 +133,7 @@ class EbdStore:
                     folder.name,
                 )
         tables: dict[EdifactFormatVersion, dict[str, EbdTable]] = {}
+        outcomes_files: dict[EdifactFormatVersion, dict[str, Path]] = {}
         for fv in EdifactFormatVersion:
             folder = data_dir / fv.value
             if not folder.is_dir():
@@ -159,7 +162,12 @@ class EbdStore:
                 by_code[code] = table
                 sources[code] = path
             tables[fv] = by_code
-        return cls(FormatVersions(tables), _read_data_info(data_dir), tables)
+            outcomes_files[fv] = {
+                code: outcomes
+                for code, path in sources.items()
+                if (outcomes := path.with_name(path.name.removesuffix(".json") + ".outcomes.json")).is_file()
+            }
+        return cls(FormatVersions(tables), _read_data_info(data_dir), tables, outcomes_files)
 
     def get(self, fv: EdifactFormatVersion, ebd_code: str) -> EbdTable:
         """The table with the given code in the format version."""
@@ -174,6 +182,10 @@ class EbdStore:
         ]
         similar = difflib.get_close_matches(code, list(self._tables.get(fv, {})), n=5)
         raise UnknownEbdError(code, fv, available_in, similar)
+
+    def outcomes_file(self, fv: EdifactFormatVersion, ebd_code: str) -> Path | None:
+        """The precomputed ``*.outcomes.json`` next to the table file, if the data has one (FV2510 and later)."""
+        return self._outcomes_files.get(fv, {}).get(normalize_ebd_code(ebd_code))
 
     def ebds(self, fv: EdifactFormatVersion) -> list[EbdTable]:
         """All tables of the format version, sorted by code."""

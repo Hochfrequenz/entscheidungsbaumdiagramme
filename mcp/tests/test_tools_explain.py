@@ -145,6 +145,7 @@ def test_explain_failure_without_assume_becomes_graph_unavailable(
         raise RuntimeError("kaputt")
 
     monkeypatch.setattr(outcomes, "explain_outcomes", boom)
+    monkeypatch.setattr(outcomes, "_read_precomputed", lambda *_args: None)  # as for a format version without files
     with pytest.raises(outcomes.GraphUnavailableError, match="RuntimeError: kaputt"):
         outcomes.explain(fresh, EdifactFormatVersion.FV2610, "E_0622")
     # get_result_code falls back to occurrences without paths

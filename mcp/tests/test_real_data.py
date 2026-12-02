@@ -1,15 +1,17 @@
 """Acceptance tests against the full real data (submodule ``mcp/data``); skipped if it is not checked out."""
 
-import json
 import logging
 from datetime import date
 from pathlib import Path
 
 import pytest
 from efoli import EdifactFormatVersion
+from rebdhuhn import convert_table_to_graph
+from rebdhuhn.models import EbdOutcomes
+from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.format_versions import today_berlin
-from ebd_mcp.outcomes import GraphUnavailableError, explain
+from ebd_mcp.outcomes import explain
 from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
 from ebd_mcp.store import EbdStore
 from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
@@ -59,23 +61,33 @@ def test_efoli_and_the_data_know_the_same_format_versions(real_store: EbdStore, 
     assert in_force in directories, f"{in_force} is in force today, but mcp/data has no directory for it"
 
 
-def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data_dir: Path) -> None:
-    """Oracle: our explain() equals the .outcomes.json that rebdhuhn committed next to every FV2610 EBD."""
-    files = sorted((real_data_dir / _FV).glob("*.outcomes.json"))
-    assert files, "no .outcomes.json found"
+def test_precomputed_outcomes_match_the_installed_rebdhuhn(real_store: EbdStore) -> None:
+    """
+    The server serves the committed *.outcomes.json instead of computing them. They must equal what the installed
+    rebdhuhn computes, for every format version that has them; otherwise a bump of rebdhuhn or of the data lets the
+    served outcomes drift from the computed ones (what-if calls and old format versions are still computed).
+    """
+    compared = 0
     mismatches: list[str] = []
-    for path in files:
-        expected = json.loads(path.read_text(encoding="utf-8"))
-        code = path.name.removesuffix(".outcomes.json")
-        try:
-            actual = json.loads(explain(real_store, _FV, code).model_dump_json())
-        except GraphUnavailableError as exc:
-            mismatches.append(f"{code}: no graph ({exc.reason})")
-            continue
-        diff = [k for k in ("outcomes", "decisions", "unreachable_steps") if actual.get(k) != expected.get(k)]
-        if diff:
-            mismatches.append(f"{code}: {','.join(diff)}")
-    assert mismatches == [], f"{len(mismatches)}/{len(files)} differ: {mismatches[:10]}"
+    for info in real_store.format_versions.versions:
+        fv = info.format_version
+        for table in real_store.ebds(fv):
+            code = table.metadata.ebd_code
+            path = real_store.outcomes_file(fv, code)
+            if path is None:
+                continue
+            stored = EbdOutcomes.model_validate_json(path.read_bytes())
+            try:
+                computed = explain_outcomes(convert_table_to_graph(table))
+            except Exception as exc:
+                mismatches.append(f"{fv} {code}: {type(exc).__name__}")
+                continue
+            compared += 1
+            if stored != computed:
+                diff = [k for k in type(stored).model_fields if getattr(stored, k) != getattr(computed, k)]
+                mismatches.append(f"{fv} {code}: {','.join(diff)}")
+    assert compared > 0, "no *.outcomes.json found"
+    assert mismatches == [], f"{len(mismatches)} differ: {mismatches[:10]}"
 
 
 @pytest.mark.parametrize("fv", _FVS_ALL_CODES)

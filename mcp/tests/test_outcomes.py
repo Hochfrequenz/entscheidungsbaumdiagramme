@@ -1,3 +1,4 @@
+import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -18,13 +19,38 @@ def store(fixture_data_dir: Path) -> EbdStore:
     return EbdStore.load(fixture_data_dir)
 
 
-def test_explain_matches_oracle(store: EbdStore, fixture_data_dir: Path) -> None:
-    oracle_path = fixture_data_dir / "FV2610" / "E_0622.outcomes.json"
-    oracle = EbdOutcomes.model_validate_json(oracle_path.read_text(encoding="utf-8"))
-    result = explain(store, EdifactFormatVersion.FV2610, "E_0622")
-    assert result.outcomes == oracle.outcomes
-    assert result.decisions == oracle.decisions
-    assert result.unreachable_steps == oracle.unreachable_steps
+def _computing_forbidden(*_args: Any, **_kwargs: Any) -> EbdOutcomes:
+    raise AssertionError("outcomes were computed instead of read from the precomputed file")
+
+
+def test_explain_reads_the_precomputed_file(fixture_data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fresh = EbdStore.load(fixture_data_dir)
+    path = fresh.outcomes_file(EdifactFormatVersion.FV2610, "e 622")
+    assert path == fixture_data_dir / "FV2610" / "E_0622.outcomes.json"
+    monkeypatch.setattr(outcomes_module, "explain_outcomes", _computing_forbidden)
+    monkeypatch.setattr(outcomes_module, "convert_table_to_graph", _computing_forbidden)
+    result = explain(fresh, EdifactFormatVersion.FV2610, "E_0622")
+    assert result == EbdOutcomes.model_validate_json(path.read_bytes())
+
+
+def test_explain_computes_if_the_precomputed_file_is_unreadable(
+    fixture_data_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    target = tmp_path / "data"
+    shutil.copytree(fixture_data_dir, target)
+    (target / "FV2610" / "E_0622.outcomes.json").write_text("{", encoding="utf-8")
+    fresh = EbdStore.load(target)
+    result = explain(fresh, EdifactFormatVersion.FV2610, "E_0622")
+    expected = EbdOutcomes.model_validate_json((fixture_data_dir / "FV2610" / "E_0622.outcomes.json").read_bytes())
+    assert result == expected
+    assert "E_0622.outcomes.json is unreadable" in caplog.text
+
+
+def test_explain_computes_for_another_max_routes(fixture_data_dir: Path) -> None:
+    """the files hold rebdhuhn's default max_routes; another value is computed"""
+    fresh = EbdStore.load(fixture_data_dir)
+    result = explain(fresh, EdifactFormatVersion.FV2610, "E_0622", max_routes=1)
+    assert all(len(o.routes or []) <= 1 for o in result.outcomes)
 
 
 def test_explain_is_cached_without_assume(store: EbdStore) -> None:

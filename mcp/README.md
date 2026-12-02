@@ -34,6 +34,8 @@ Ist es zusätzlich eine EEG-Anlage, kommen `"405": false, "605": false, "805": f
 `explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false})` beantwortet gezielt: A04 ist für den Einspeiser unerreichbar.
 In `view=full` behalten angenommene Schritte beide Zeilen (gültige rebdhuhn-Zeilen); ein Hinweis nennt je angenommenem Schritt die nicht genommene Zeile, `view=step` markiert sie mit `excluded_by_assumption`.
 
+Ohne `assume` liest der Server die Ergebnisse aus den vorberechneten `*.outcomes.json` der Daten (ab FV2510, im Image enthalten); ein Test prüft, dass sie mit dem installierten rebdhuhn übereinstimmen. Berechnet wird nur für ältere Formatversionen und für `assume`.
+
 Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.

@@ -5,9 +5,9 @@
 FROM python:3.15-slim AS data
 WORKDIR /src
 COPY data ./data
-# *.outcomes.json are skipped too: the server computes outcomes itself (rebdhuhn); they are only used as test oracle
+# *.outcomes.json ship too: the server reads them instead of computing the outcomes (FV2510 and later)
 RUN mkdir -p /out && cd data \
-    && find . -type f -name '*.json' ! -name '*.outcomes.json' -exec cp --parents {} /out/ \; \
+    && find . -type f -name '*.json' -exec cp --parents {} /out/ \; \
     && ls -d /out/FV*/ > /dev/null
 
 # ---- stage 2: the virtualenv with all runtime dependencies AND the project itself (non-editable) -----------

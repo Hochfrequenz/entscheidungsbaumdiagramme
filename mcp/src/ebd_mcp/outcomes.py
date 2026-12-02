@@ -2,21 +2,29 @@
 Graphs and outcome explanations (rebdhuhn) of the EBD tables, cached per store, format version and EBD code (and the
 assumed answers), and the EBD table filtered by assumed answers.
 
+Without assumptions the outcomes are read from the ``*.outcomes.json`` that ebd_toolchain writes next to each table
+(``explain_outcomes(convert_table_to_graph(table))``, the same call as here; a test keeps both in step). Only format
+versions without these files (before FV2510) and what-if calls compute.
+
 Every actual computation (cache miss of a graph or an explanation) runs under a process-wide semaphore with two slots,
 so that a burst of what-if calls cannot occupy all worker threads with CPU-heavy graph work.
 """
 
 import functools
+import logging
 import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 from efoli import EdifactFormatVersion
+from pydantic import ValidationError
 from rebdhuhn import convert_table_to_graph
 from rebdhuhn.models import EbdGraph, EbdOutcomes, EbdTable, EbdTableRow
 from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.store import EbdStore, normalize_ebd_code
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class GraphUnavailableError(Exception):
@@ -37,6 +45,8 @@ _MAX_REASON_LENGTH = 200
 _COMPUTE_SLOTS = threading.BoundedSemaphore(2)
 _ACQUIRE_TIMEOUT_SECONDS = 30.0
 _ASSUMED_CACHE_SIZE = 256
+# the precomputed files are written with rebdhuhn's default max_routes; other values are computed
+_PRECOMPUTED_MAX_ROUTES = 20
 
 
 @contextmanager
@@ -86,6 +96,9 @@ def _explain_cached(
     store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, max_routes: int
 ) -> EbdOutcomes | GraphUnavailableError:
     """The outcomes, or the error why there are none. Errors are returned (not raised) so that the cache keeps them."""
+    precomputed = _read_precomputed(store, fv, ebd_code) if max_routes == _PRECOMPUTED_MAX_ROUTES else None
+    if precomputed is not None:
+        return precomputed
     try:
         graph = _graph_or_raise(store, fv, ebd_code)
     except GraphUnavailableError as exc:
@@ -118,6 +131,18 @@ def _explain_assumed(
         raise
     except Exception as exc:
         return GraphUnavailableError(_reason(exc))
+
+
+def _read_precomputed(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdOutcomes | None:
+    """The outcomes from the precomputed file, or None if there is none or it is unreadable (then they are computed)."""
+    path = store.outcomes_file(fv, ebd_code)
+    if path is None:
+        return None
+    try:
+        return EbdOutcomes.model_validate_json(path.read_bytes())
+    except (OSError, ValidationError, ValueError) as exc:
+        _LOGGER.warning("Computing the outcomes of %s %s, %s is unreadable: %s", fv, ebd_code, path.name, _reason(exc))
+        return None
 
 
 def _graph_or_raise(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdGraph:
