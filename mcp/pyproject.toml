@@ -34,6 +34,10 @@ tests = [
     "httpx==0.29.0",
     "pyjwt[crypto]==2.15.1",
 ]
+coverage = [
+    "coverage==7.18.0",
+    {include-group = "tests"},
+]
 linting = [
     "ruff==0.17.6",
 ]
@@ -43,6 +47,7 @@ type_check = [
 ]
 dev = [
     {include-group = "tests"},
+    {include-group = "coverage"},
     {include-group = "linting"},
     {include-group = "type_check"},
 ]
@@ -53,6 +58,15 @@ default-groups = []
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.coverage.run]
+source = ["ebd_mcp"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 120

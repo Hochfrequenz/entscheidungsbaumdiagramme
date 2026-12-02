@@ -50,8 +50,20 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - run: uv run --locked --group tests pytest
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Init data submodule only
+        run: git submodule update --init mcp/data
+        working-directory: .
+      - uses: astral-sh/setup-uv@v10.4.0
+      # threshold: fail_under in [tool.coverage.report] in mcp/pyproject.toml
+      - run: uv run --locked --group coverage coverage run -m pytest
+      - run: uv run --locked --group coverage coverage report
+
   docker:
-    needs: [ruff-check, ruff-format, mypy, pytest]
+    needs: [ruff-check, ruff-format, mypy, pytest, coverage]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
