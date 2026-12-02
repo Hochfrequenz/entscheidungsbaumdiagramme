@@ -76,15 +76,15 @@ class FormatVersions:
             raise UnknownFormatVersionError(original, self._valid_values(), reason)
         return format_version
 
-    def current(self, today: date) -> EdifactFormatVersion:
-        """The format version in force today (never simply `latest`)."""
-        return self._at(today, "current")
+    def current(self, reference_date: date) -> EdifactFormatVersion:
+        """The format version in force on reference_date (never simply `latest`)."""
+        return self._at(reference_date, "current")
 
-    def resolve(self, value: str | None, today: date) -> EdifactFormatVersion:
+    def resolve(self, value: str | None, reference_date: date) -> EdifactFormatVersion:
         """Resolve None/''/'current'/'latest'/FVxxxx/ISO date to a format version with data (empty means current)."""
         text = (value or "").strip()
         if text == "" or text.lower() == "current":
-            return self.current(today)
+            return self.current(reference_date)
         if text.lower() == "latest":
             return self.latest
         known = {v.format_version.value: v.format_version for v in self.versions}

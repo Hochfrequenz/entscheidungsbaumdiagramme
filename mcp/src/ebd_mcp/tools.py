@@ -1,4 +1,9 @@
-"""Tool functions of the EBD MCP server (plain functions; MCP registration happens elsewhere)."""
+"""
+Tool functions of the EBD MCP server (plain functions; MCP registration happens elsewhere).
+
+``reference_date`` is the day that 'current' (and the hints about format versions not yet in force) refer to. The
+server passes today in Europe/Berlin; tests pass a fixed day.
+"""
 
 import re
 from dataclasses import dataclass
@@ -63,10 +68,10 @@ def _cap_limit(limit: int) -> tuple[int, list[str]]:
     return max(limit, 0), []
 
 
-def _resolve_fv(store: EbdStore, today: date, format_version: str | None) -> EdifactFormatVersion | ToolError:
+def _resolve_fv(store: EbdStore, reference_date: date, format_version: str | None) -> EdifactFormatVersion | ToolError:
     """Resolve the format version input, or a ToolError listing the valid values."""
     try:
-        return store.format_versions.resolve(format_version, today)
+        return store.format_versions.resolve(format_version, reference_date)
     except UnknownFormatVersionError as exc:
         return ToolError(
             error="unknown_format_version",
@@ -100,13 +105,13 @@ def _get_table(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdT
         )
 
 
-def _future_hints(store: EbdStore, today: date, fv: EdifactFormatVersion) -> list[str]:
+def _future_hints(store: EbdStore, reference_date: date, fv: EdifactFormatVersion) -> list[str]:
     """Hint if the resolved format version is the latest one but not yet in force."""
     versions = store.format_versions
     if fv != versions.latest:
         return []
     for info in versions.versions:
-        if info.format_version == fv and info.valid_from > today:
+        if info.format_version == fv and info.valid_from > reference_date:
             return [f"{fv} is not in force yet (valid from {info.valid_from.isoformat()})."]
     return []
 
@@ -166,11 +171,11 @@ def _filter_tables(tables: list[EbdTable], chapter: str | None, role: str | None
     return tables
 
 
-def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse:
+def list_format_versions(store: EbdStore, reference_date: date) -> FormatVersionsResponse:
     """All known format versions with validity start; flags the current and the latest one."""
     versions = store.format_versions
-    current = versions.in_force(today)
-    hints = _future_hints(store, today, versions.latest)
+    current = versions.in_force(reference_date)
+    hints = _future_hints(store, reference_date, versions.latest)
     if not versions.has_data(current):
         # must not be an error: every unknown_format_version error sends the caller to this tool
         hints.append(
@@ -196,7 +201,7 @@ def list_format_versions(store: EbdStore, today: date) -> FormatVersionsResponse
 
 def list_ebds(
     store: EbdStore,
-    today: date,
+    reference_date: date,
     format_version: str | None = None,
     chapter: str | None = None,
     role: str | None = None,
@@ -204,14 +209,14 @@ def list_ebds(
     offset: int = 0,
 ) -> EbdListResponse | ToolError:
     """List EBDs of a format version, optionally filtered by chapter (substring) and role (case-insensitive)."""
-    fv = _resolve_fv(store, today, format_version)
+    fv = _resolve_fv(store, reference_date, format_version)
     if isinstance(fv, ToolError):
         return fv
     limit, limit_hints = _cap_limit(limit)
     offset = max(offset, 0)
     tables = _filter_tables(store.ebds(fv), chapter, role)
     page = tables[offset : offset + limit]
-    hints = _future_hints(store, today, fv) + limit_hints
+    hints = _future_hints(store, reference_date, fv) + limit_hints
     if not store.ebds(fv):
         hints.append(f"No EBD data loaded for {fv}.")
     return EbdListResponse(
@@ -227,10 +232,10 @@ def list_ebds(
 
 
 def find_ebds_by_pruefidentifikator(
-    store: EbdStore, today: date, pruefidentifikator: str, format_version: str | None = None
+    store: EbdStore, reference_date: date, pruefidentifikator: str, format_version: str | None = None
 ) -> PidResponse | ToolError:
     """EBDs that reference the given Prüfidentifikator in the format version."""
-    fv = _resolve_fv(store, today, format_version)
+    fv = _resolve_fv(store, reference_date, format_version)
     if isinstance(fv, ToolError):
         return fv
     pid = pruefidentifikator.strip()
@@ -260,7 +265,10 @@ def find_ebds_by_pruefidentifikator(
         format_version=fv,
         pruefidentifikator=pid,
         ebds=[_brief(t) for t in tables],
-        hints=[*_future_hints(store, today, fv), "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb)."],
+        hints=[
+            *_future_hints(store, reference_date, fv),
+            "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).",
+        ],
         source=_source(store, fv),
     )
 
@@ -484,7 +492,7 @@ def _step_view(
 
 def get_ebd(
     store: EbdStore,
-    today: date,
+    reference_date: date,
     ebd_code: str,
     format_version: str | None = None,
     view: Literal["summary", "questions", "step", "full"] = "summary",
@@ -495,7 +503,7 @@ def get_ebd(
     An EBD as compact summary, as list of its questions, as a single step, or in full; with `assume` (decision step ->
     answer) every view shows only what remains reachable under these answers.
     """
-    found = _lookup(store, today, ebd_code, format_version)
+    found = _lookup(store, reference_date, ebd_code, format_version)
     if isinstance(found, ToolError):
         return found
     fv, table = found
@@ -503,7 +511,7 @@ def get_ebd(
     if isinstance(what_if, ToolError):
         return what_if
     meta = table.metadata
-    hints = _future_hints(store, today, fv)
+    hints = _future_hints(store, reference_date, fv)
     if what_if is not None:
         hints.append(what_if.hint(len(table.rows)))
     assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
@@ -614,14 +622,14 @@ def _wildcard_hints(outcomes: EbdOutcomes, code: str) -> list[str]:
 
 def get_result_code(
     store: EbdStore,
-    today: date,
+    reference_date: date,
     ebd_code: str,
     result_code: str,
     format_version: str | None = None,
     max_routes: int = 5,
 ) -> ResultCodeResponse | ToolError:
     """Where a result code occurs in an EBD and which answers lead there (routes from rebdhuhn outcomes)."""
-    fv = _resolve_fv(store, today, format_version)
+    fv = _resolve_fv(store, reference_date, format_version)
     if isinstance(fv, ToolError):
         return fv
     table = _get_table(store, fv, ebd_code)
@@ -645,7 +653,7 @@ def get_result_code(
         ebd=_brief(table),
         result_code=code,
         occurrences=occurrences,
-        hints=_future_hints(store, today, fv),
+        hints=_future_hints(store, reference_date, fv),
         source=_source(store, fv, table, list(dict.fromkeys(o.step_number for o in occurrences))),
     )
     try:
@@ -725,10 +733,10 @@ def _no_table(fv: EdifactFormatVersion, table: EbdTable, what: str) -> ToolError
 
 
 def _lookup(
-    store: EbdStore, today: date, ebd_code: str, format_version: str | None
+    store: EbdStore, reference_date: date, ebd_code: str, format_version: str | None
 ) -> tuple[EdifactFormatVersion, EbdTable] | ToolError:
     """Format version and table, or the ToolError (unknown version or EBD)."""
-    fv = _resolve_fv(store, today, format_version)
+    fv = _resolve_fv(store, reference_date, format_version)
     if isinstance(fv, ToolError):
         return fv
     table = _get_table(store, fv, ebd_code)
@@ -738,10 +746,10 @@ def _lookup(
 
 
 def _resolve_table(
-    store: EbdStore, today: date, ebd_code: str, format_version: str | None, what: str
+    store: EbdStore, reference_date: date, ebd_code: str, format_version: str | None, what: str
 ) -> tuple[EdifactFormatVersion, EbdTable] | ToolError:
     """Format version and table with rows, or the ToolError (unknown version/EBD, no table)."""
-    found = _lookup(store, today, ebd_code, format_version)
+    found = _lookup(store, reference_date, ebd_code, format_version)
     if isinstance(found, ToolError):
         return found
     fv, table = found
@@ -807,14 +815,14 @@ def _check_result_codes(
 
 def explain_ebd_outcomes(
     store: EbdStore,
-    today: date,
+    reference_date: date,
     ebd_code: str,
     result_codes: list[str] | None,
     assume: dict[str, bool] | None = None,
     format_version: str | None = None,
 ) -> ExplainResponse | ToolError:
     """What-if for given result codes: are they still reachable if the answers of some decision steps are assumed?"""
-    resolved = _resolve_table(store, today, ebd_code, format_version, "outcomes")
+    resolved = _resolve_table(store, reference_date, ebd_code, format_version, "outcomes")
     if isinstance(resolved, ToolError):
         return resolved
     fv, table = resolved
@@ -838,7 +846,7 @@ def explain_ebd_outcomes(
             candidates=_result_codes(table),
             format_version=fv,
         )
-    hints = _future_hints(store, today, fv)
+    hints = _future_hints(store, reference_date, fv)
     hints.append("Routes to an outcome (full paths): get_result_code.")
     if outcomes.unreachable_steps:
         hints.append("Questions of the unreachable steps: get_ebd (view='questions'), the tree under assume: get_ebd.")
@@ -885,7 +893,7 @@ def _query_too_long(fv: EdifactFormatVersion, size: str) -> ToolError:
 
 def search_ebds(
     store: EbdStore,
-    today: date,
+    reference_date: date,
     query: str,
     format_version: str | None = None,
     chapter: str | None = None,
@@ -893,7 +901,7 @@ def search_ebds(
     limit: int = 20,
 ) -> SearchResponse | ToolError:
     """Full-text search over names, questions, notes, result codes etc.; all query words must occur in one EBD."""
-    fv = _resolve_fv(store, today, format_version)
+    fv = _resolve_fv(store, reference_date, format_version)
     if isinstance(fv, ToolError):
         return fv
     # the character limit is checked first: tokenizing folds the text character by character, which is not free for
@@ -918,7 +926,7 @@ def search_ebds(
         SearchHit(brief=_brief(by_code[m.ebd_code]), score=m.score, snippets=m.hits[:_MAX_SNIPPETS])
         for m in matches[:limit]
     ]
-    hints = _future_hints(store, today, fv) + limit_hints
+    hints = _future_hints(store, reference_date, fv) + limit_hints
     if not matches:
         hints.append(
             "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "
