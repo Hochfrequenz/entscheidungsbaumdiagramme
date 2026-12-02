@@ -5,8 +5,8 @@ from collections.abc import Mapping
 
 from efoli import EdifactFormatVersion
 from rebdhuhn import convert_table_to_graph
-from rebdhuhn.models import EbdGraph
-from rebdhuhn.outcomes import EbdOutcomes, explain_outcomes
+from rebdhuhn.models import EbdGraph, EbdOutcomes
+from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.store import EbdStore, normalize_ebd_code
 

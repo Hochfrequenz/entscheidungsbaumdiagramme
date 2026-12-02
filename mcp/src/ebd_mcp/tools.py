@@ -5,8 +5,7 @@ from datetime import date
 from typing import Literal
 
 from efoli import EdifactFormatVersion
-from rebdhuhn.models import EbdTable, MultiStepInstruction
-from rebdhuhn.outcomes import EbdOutcomes, OutcomeExplanation
+from rebdhuhn.models import EbdOutcomes, EbdTable, MultiStepInstruction, OutcomeExplanation
 
 from ebd_mcp.format_versions import UnknownFormatVersionError
 from ebd_mcp.outcomes import GraphUnavailableError, explain

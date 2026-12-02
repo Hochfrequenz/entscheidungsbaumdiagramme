@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from rebdhuhn.outcomes import EbdOutcomes
+from rebdhuhn.models import EbdOutcomes
 
 from ebd_mcp.outcomes import GraphUnavailableError, explain
 from ebd_mcp.store import EbdStore
