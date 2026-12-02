@@ -97,6 +97,7 @@ Ein laufendes Deployment prüft `scripts/verify-mcp.sh`:
 
 ```sh
 mcp/scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
+EXPECT_AUTH=1 mcp/scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # schlägt fehl, wenn Auth aus ist
 ```
 
 ## Daten aktualisieren

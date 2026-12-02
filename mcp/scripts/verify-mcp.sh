@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify the /mcp endpoint of an ebd-mcp deployment.
 #
-# Checks (mirroring Hochfrequenz/ahbicht-functions' verify-mcp):
+# Checks (mirroring Hochfrequenz/fristenkalender-functions' verify-mcp):
 #   1. the MCP endpoint answers an MCP `initialize` request at /mcp
 #   2. when auth is ON: RFC 9728 Protected Resource Metadata is public at
 #      /.well-known/oauth-protected-resource/mcp and points at the Auth0 tenant
@@ -11,6 +11,7 @@
 # Usage:
 #   scripts/verify-mcp.sh <base-url>
 #   scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
+#   EXPECT_AUTH=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app   # fail if auth is off
 #
 # Exit code is non-zero if any expected check fails.
 
@@ -22,6 +23,7 @@ if [[ -z "$BASE" ]]; then
   exit 2
 fi
 BASE="${BASE%/}" # strip trailing slash
+EXPECT_AUTH="${EXPECT_AUTH:-0}"
 
 fail=0
 note() { printf '  %s\n' "$1"; }
@@ -69,7 +71,11 @@ case "$status" in
     ;;
   200)
     ok "POST /mcp initialize -> 200 (endpoint is live)"
-    note "auth appears DISABLED (MCP_AUTH_DISABLED=true) -- fine for local/dev, NOT for prod"
+    if [[ "$EXPECT_AUTH" == "1" ]]; then
+      bad "auth is DISABLED (MCP_AUTH_DISABLED=true), but EXPECT_AUTH=1"
+    else
+      note "auth appears DISABLED (MCP_AUTH_DISABLED=true) -- fine for local/dev, NOT for prod"
+    fi
     ;;
   "")
     bad "no HTTP status from ${BASE}/mcp -- is the app deployed and up?"
