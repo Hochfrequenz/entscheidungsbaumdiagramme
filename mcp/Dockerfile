@@ -2,21 +2,21 @@
 # Modelled after Hochfrequenz/ahbicht-functions: python slim base + uv pinned via its published image.
 
 # ---- stage 1: the data -- only *.json, no svg/dot/puml (images, diagrams are not served) -------------------
-FROM python:3.12-slim AS data
+FROM python:3.15-slim AS data
 WORKDIR /src
 COPY data ./data
 # *.outcomes.json are skipped too: the server computes outcomes itself (rebdhuhn); they are only used as test oracle
 RUN mkdir -p /out && cd data \
     && find . -type f -name '*.json' ! -name '*.outcomes.json' -exec cp --parents {} /out/ \; \
-    && test -f /out/format_versions.json
+    && ls -d /out/FV*/ > /dev/null
 
 # ---- stage 2: the virtualenv with all runtime dependencies AND the project itself (non-editable) -----------
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /uvx /bin/
 ENV UV_PYTHON_DOWNLOADS=never \
     UV_PYTHON_PREFERENCE=only-system \
-    UV_COMPILE_BYTECODE=0 \
+    UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 # dependencies first (cached layer as long as pyproject.toml/uv.lock are unchanged)
 COPY pyproject.toml uv.lock ./
@@ -26,7 +26,7 @@ COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
 # ---- stage 3: runtime ---------------------------------------------------------------------------------------
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

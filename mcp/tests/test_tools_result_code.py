@@ -2,6 +2,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp import tools
 from ebd_mcp.responses import ResultCodeResponse, ToolError
@@ -80,7 +81,7 @@ def test_other_code_mentions_wildcard(store: EbdStore) -> None:
 def test_occurrences_expose_ebd_references(store: EbdStore) -> None:
     # In the fixture E_0622 no sub-row carries both a result code and ebd_references (checked), so only the field
     # itself is asserted here.
-    table = store.get("FV2610", "E_0622")
+    table = store.get(EdifactFormatVersion.FV2610, "E_0622")
     assert not any(s.result_code and s.ebd_references for r in table.rows for s in r.sub_rows)
     resp = _ok(tools.get_result_code(store, TODAY, "E_0622", "A06", "FV2610"))
     assert all(occ.ebd_references == [] for occ in resp.occurrences)

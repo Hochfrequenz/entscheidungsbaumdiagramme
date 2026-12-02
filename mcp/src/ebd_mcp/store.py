@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from efoli import EdifactFormatVersion, get_edifact_format_version_valid_from
 from pydantic import ValidationError
 from rebdhuhn.models import EbdTable
 
@@ -17,6 +18,7 @@ from ebd_mcp.search import SearchIndex
 _LOGGER = logging.getLogger(__name__)
 
 _EXCLUDED_NAMES = {"index.json", "pruefi_to_key.json", "ebd.schema.json"}
+_FORMAT_VERSION_PATTERN = re.compile(r"FV\d{4}")
 _CODE_PATTERN = re.compile(r"^([ESG])_?\s?(\d{1,4})$", re.IGNORECASE)
 
 
@@ -31,7 +33,9 @@ class DataInfo:
 class UnknownEbdError(KeyError):
     """Raised if an EBD code does not exist in the requested format version."""
 
-    def __init__(self, ebd_code: str, format_version: str, available_in: list[str], similar: list[str]):
+    def __init__(
+        self, ebd_code: str, format_version: EdifactFormatVersion, available_in: list[str], similar: list[str]
+    ):
         super().__init__(ebd_code)
         self.ebd_code = ebd_code
         self.format_version = format_version
@@ -94,12 +98,17 @@ def _is_table_file(path: Path) -> bool:
 class EbdStore:
     """All EBD tables, indexed by format version, code and Prüfidentifikator."""
 
-    def __init__(self, format_versions: FormatVersions, data_info: DataInfo, tables: dict[str, dict[str, EbdTable]]):
+    def __init__(
+        self,
+        format_versions: FormatVersions,
+        data_info: DataInfo,
+        tables: dict[EdifactFormatVersion, dict[str, EbdTable]],
+    ):
         self.format_versions = format_versions
         self.data_info = data_info
         self._tables = tables
-        self._search_indexes: dict[str, SearchIndex] = {}
-        self._pid_index: dict[str, dict[str, list[EbdTable]]] = {}
+        self._search_indexes: dict[EdifactFormatVersion, SearchIndex] = {}
+        self._pid_index: dict[EdifactFormatVersion, dict[str, list[EbdTable]]] = {}
         for fv, by_code in tables.items():
             index: dict[str, list[EbdTable]] = {}
             for code in sorted(by_code):
@@ -112,13 +121,24 @@ class EbdStore:
 
     @classmethod
     def load(cls, data_dir: Path) -> "EbdStore":
-        """Load all tables of all format versions listed in format_versions.json."""
-        format_versions = FormatVersions.load(data_dir / "format_versions.json")
-        tables: dict[str, dict[str, EbdTable]] = {}
-        for info in format_versions.versions:
-            fv = info.format_version
-            folder = data_dir / fv
+        """Load all tables of every format version (as known to efoli) that has a directory in data_dir."""
+        known = {fv.value for fv in EdifactFormatVersion}
+        for folder in sorted(data_dir.glob("FV*")):
+            if folder.is_dir() and _FORMAT_VERSION_PATTERN.fullmatch(folder.name) and folder.name not in known:
+                _LOGGER.warning(
+                    "Skipping %s: the installed efoli does not know the format version %s (bump efoli)",
+                    folder,
+                    folder.name,
+                )
+        tables: dict[EdifactFormatVersion, dict[str, EbdTable]] = {}
+        for fv in EdifactFormatVersion:
+            folder = data_dir / fv.value
             if not folder.is_dir():
+                continue
+            try:
+                get_edifact_format_version_valid_from(fv)
+            except KeyError:
+                _LOGGER.warning("Skipping %s: efoli does not know from when %s is in force", folder, fv)
                 continue
             by_code: dict[str, EbdTable] = {}
             sources: dict[str, Path] = {}
@@ -139,41 +159,43 @@ class EbdStore:
                 by_code[code] = table
                 sources[code] = path
             tables[fv] = by_code
-        return cls(format_versions, _read_data_info(data_dir), tables)
+        return cls(FormatVersions(tables), _read_data_info(data_dir), tables)
 
-    def get(self, fv: str, ebd_code: str) -> EbdTable:
+    def get(self, fv: EdifactFormatVersion, ebd_code: str) -> EbdTable:
         """The table with the given code in the format version."""
         code = normalize_ebd_code(ebd_code)
         table = self._tables.get(fv, {}).get(code)
         if table is not None:
             return table
         available_in = [
-            v.format_version for v in self.format_versions.versions if code in self._tables.get(v.format_version, {})
+            v.format_version.value
+            for v in self.format_versions.versions
+            if code in self._tables.get(v.format_version, {})
         ]
         similar = difflib.get_close_matches(code, list(self._tables.get(fv, {})), n=5)
         raise UnknownEbdError(code, fv, available_in, similar)
 
-    def ebds(self, fv: str) -> list[EbdTable]:
+    def ebds(self, fv: EdifactFormatVersion) -> list[EbdTable]:
         """All tables of the format version, sorted by code."""
         by_code = self._tables.get(fv, {})
         return [by_code[code] for code in sorted(by_code)]
 
-    def ebds_by_pid(self, fv: str, pid: str) -> list[EbdTable]:
+    def ebds_by_pid(self, fv: EdifactFormatVersion, pid: str) -> list[EbdTable]:
         """Tables referencing the Prüfidentifikator in the format version, sorted by code."""
         return list(self._pid_index.get(fv, {}).get(pid.strip(), []))
 
-    def has_pid_mapping(self, fv: str) -> bool:
+    def has_pid_mapping(self, fv: EdifactFormatVersion) -> bool:
         """True if at least one EBD of the format version has Prüfidentifikatoren."""
         return bool(self._pid_index.get(fv))
 
-    def first_format_version_with_pid_mapping(self) -> str | None:
+    def first_format_version_with_pid_mapping(self) -> EdifactFormatVersion | None:
         """The earliest format version (by valid_from) whose EBDs have Prüfidentifikatoren, if any."""
         for info in self.format_versions.versions:
             if self.has_pid_mapping(info.format_version):
                 return info.format_version
         return None
 
-    def search_index(self, fv: str) -> SearchIndex:
+    def search_index(self, fv: EdifactFormatVersion) -> SearchIndex:
         """Full-text index over the tables of the format version (built on first use, then cached)."""
         index = self._search_indexes.get(fv)
         if index is None:

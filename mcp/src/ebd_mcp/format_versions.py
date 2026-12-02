@@ -1,28 +1,36 @@
-"""Format versions (FVxxxx) and their validity dates."""
+"""
+Format versions (FVxxxx) of the server.
 
-import json
+Which format versions exist and from when each is in force comes from efoli (``EdifactFormatVersion``); a new format
+version reaches the server with an efoli bump. This module only adds what efoli cannot know: for which format versions
+EBD data is loaded, and how the ``format_version`` input of the tools ('current', 'latest', 'FVxxxx', ISO date) is
+resolved against them.
+"""
+
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from efoli import EdifactFormatVersion, get_edifact_format_version, get_edifact_format_version_valid_from
 
 
 @dataclass(frozen=True)
 class FormatVersionInfo:
     """A format version and the date from which it is valid."""
 
-    format_version: str
+    format_version: EdifactFormatVersion
     valid_from: date
 
 
 class UnknownFormatVersionError(ValueError):
-    """Raised if a format version input cannot be resolved."""
+    """Raised if a format version input cannot be resolved to a format version with EBD data."""
 
-    def __init__(self, value: str, valid_values: list[str]):
+    def __init__(self, value: str, valid_values: list[str], reason: str | None = None):
         self.value = value
         self.valid_values = valid_values
         super().__init__(
-            f"Unknown format version {value!r}. Valid values: {', '.join(valid_values)}, "
+            f"{reason or f'Unknown format version {value!r}.'} Valid values: {', '.join(valid_values)}, "
             "'current', 'latest', or an ISO date (YYYY-MM-DD) within the known range."
         )
 
@@ -33,42 +41,53 @@ def today_berlin() -> date:
 
 
 class FormatVersions:
-    """All known format versions, sorted by valid_from."""
+    """The format versions for which EBD data is available, in chronological order."""
 
-    def __init__(self, latest: str, versions: list[FormatVersionInfo]):
-        self.latest = latest
-        self.versions = sorted(versions, key=lambda v: v.valid_from)
-
-    @classmethod
-    def load(cls, path: Path) -> "FormatVersions":
-        """Load from format_versions.json."""
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        versions = [
-            FormatVersionInfo(e["format_version"], date.fromisoformat(e["valid_from"])) for e in raw["format_versions"]
+    def __init__(self, available: Iterable[EdifactFormatVersion]):
+        with_data = set(available)
+        # the members of EdifactFormatVersion are declared in chronological order
+        self.versions = [
+            FormatVersionInfo(fv, get_edifact_format_version_valid_from(fv))
+            for fv in EdifactFormatVersion
+            if fv in with_data
         ]
-        return cls(raw["latest"], versions)
+        if not self.versions:
+            raise ValueError("No format version with EBD data.")
+        self.latest: EdifactFormatVersion = self.versions[-1].format_version
 
     def _valid_values(self) -> list[str]:
-        return [v.format_version for v in self.versions]
+        return [v.format_version.value for v in self.versions]
 
-    def _at(self, day: date, original: str) -> str:
-        found = [v for v in self.versions if v.valid_from <= day]
-        if not found:
-            raise UnknownFormatVersionError(original, self._valid_values())
-        return found[-1].format_version
+    @staticmethod
+    def in_force(day: date) -> EdifactFormatVersion:
+        """The format version in force on that day (efoli), whether there is EBD data for it or not."""
+        return get_edifact_format_version(day)
 
-    def current(self, today: date) -> str:
-        """The FV with the greatest valid_from <= today (never simply `latest`)."""
+    def has_data(self, format_version: EdifactFormatVersion) -> bool:
+        """True if EBD data is loaded for the format version."""
+        return any(v.format_version == format_version for v in self.versions)
+
+    def _at(self, day: date, original: str) -> EdifactFormatVersion:
+        """The format version in force on that day; it is an error if there is no EBD data for it."""
+        format_version = self.in_force(day)
+        if not self.has_data(format_version):
+            # (not "is in force": efoli gives its first/newest format version for days outside the range it knows)
+            reason = f"efoli resolves {day.isoformat()} to {format_version}, but no EBD data is loaded for it."
+            raise UnknownFormatVersionError(original, self._valid_values(), reason)
+        return format_version
+
+    def current(self, today: date) -> EdifactFormatVersion:
+        """The format version in force today (never simply `latest`)."""
         return self._at(today, "current")
 
-    def resolve(self, value: str | None, today: date) -> str:
-        """Resolve None/''/'current'/'latest'/FVxxxx/ISO date to a known format version (empty means current)."""
+    def resolve(self, value: str | None, today: date) -> EdifactFormatVersion:
+        """Resolve None/''/'current'/'latest'/FVxxxx/ISO date to a format version with data (empty means current)."""
         text = (value or "").strip()
         if text == "" or text.lower() == "current":
             return self.current(today)
         if text.lower() == "latest":
             return self.latest
-        known = {v.format_version.upper(): v.format_version for v in self.versions}
+        known = {v.format_version.value: v.format_version for v in self.versions}
         if text.upper() in known:
             return known[text.upper()]
         try:

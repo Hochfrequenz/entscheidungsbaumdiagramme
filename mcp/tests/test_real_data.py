@@ -6,16 +6,18 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
+from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.outcomes import GraphUnavailableError, explain
 from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
 from ebd_mcp.store import EbdStore
 from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
 
 _TODAY = date(2026, 12, 1)
-_FV = "FV2610"
+_FV = EdifactFormatVersion.FV2610
 # FVs checked exhaustively for "every code of every EBD" (all FVs are checked for loading without warnings)
-_FVS_ALL_CODES = ("FV2610", "FV2304")
+_FVS_ALL_CODES = (EdifactFormatVersion.FV2610, EdifactFormatVersion.FV2304)
 _SAME_QUESTION = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
@@ -43,6 +45,20 @@ def test_all_format_versions_load_without_warnings(real_data_dir: Path, caplog: 
     assert all(store.ebds(v.format_version) for v in store.format_versions.versions)
 
 
+def test_efoli_and_the_data_know_the_same_format_versions(real_store: EbdStore, real_data_dir: Path) -> None:
+    """
+    efoli and the data submodule are bumped independently (both by dependabot). This fails CI if they are out of
+    step: a data directory efoli does not know yet is not loaded, and a format version in force without data makes
+    every call without format_version an error.
+    The second check depends on today's date on purpose: it turns red on the day a format version comes into force
+    for which the data submodule has no directory yet, which is the day the server would start answering with errors.
+    """
+    directories = sorted(path.name for path in real_data_dir.glob("FV*") if path.is_dir())
+    assert [v.format_version for v in real_store.format_versions.versions] == directories
+    in_force = real_store.format_versions.in_force(today_berlin())
+    assert in_force in directories, f"{in_force} is in force today, but mcp/data has no directory for it"
+
+
 def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data_dir: Path) -> None:
     """Oracle: our explain() equals the .outcomes.json that rebdhuhn committed next to every FV2610 EBD."""
     files = sorted((real_data_dir / _FV).glob("*.outcomes.json"))
@@ -63,7 +79,7 @@ def test_explain_matches_committed_outcomes_json(real_store: EbdStore, real_data
 
 
 @pytest.mark.parametrize("fv", _FVS_ALL_CODES)
-def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: str) -> None:
+def test_every_code_of_every_ebd_gives_routes_or_reason(real_store: EbdStore, fv: EdifactFormatVersion) -> None:
     checked = 0
     for table in real_store.ebds(fv):
         codes = {str(s.result_code) for row in table.rows for s in row.sub_rows if s.result_code is not None}

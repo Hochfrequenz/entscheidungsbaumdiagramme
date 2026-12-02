@@ -2,6 +2,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp import tools
 from ebd_mcp.responses import SearchResponse, ToolError
@@ -89,6 +90,16 @@ def test_empty_query(store: EbdStore, query: str) -> None:
     assert resp.error == "empty_query"
 
 
+def test_too_long_query_is_rejected_before_it_is_tokenized(store: EbdStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _must_not_be_called(_text: str) -> list[str]:
+        raise AssertionError("a query above the character limit must not be tokenized")
+
+    monkeypatch.setattr(tools, "tokenize", _must_not_be_called)
+    resp = tools.search_ebds(store, TODAY, "a" * 501, format_version="FV2610")
+    assert isinstance(resp, ToolError)
+    assert resp.error == "query_too_long"
+
+
 @pytest.mark.parametrize(
     ("query", "detail"),
     [
@@ -121,7 +132,7 @@ def test_deterministic(store: EbdStore) -> None:
 
 
 def test_result_code_exact_match(store: EbdStore) -> None:
-    table = store.get("FV2610", "E_0622")
+    table = store.get(EdifactFormatVersion.FV2610, "E_0622")
     code = next(str(s.result_code) for r in table.rows for s in r.sub_rows if s.result_code)
     resp = _search(store, code)
     hit = next(h for h in resp.hits if h.brief.ebd_code == "E_0622")
@@ -138,9 +149,10 @@ def test_condition_hint_only_if_snippet_has_condition(store: EbdStore) -> None:
 
 
 def test_index_is_cached(store: EbdStore) -> None:
-    assert store.search_index("FV2610") is store.search_index("FV2610")
-    assert isinstance(store.search_index("FV2610"), SearchIndex)
-    assert store.search_index("FV9999").search("anmeldung") == []
+    assert store.search_index(EdifactFormatVersion.FV2610) is store.search_index(EdifactFormatVersion.FV2610)
+    assert isinstance(store.search_index(EdifactFormatVersion.FV2610), SearchIndex)
+    # a format version without data (the fixtures have FV2304 and FV2610) has an empty index
+    assert store.search_index(EdifactFormatVersion.FV2504).search("anmeldung") == []
 
 
 def test_real_data_smoke(real_data_dir: Path) -> None:

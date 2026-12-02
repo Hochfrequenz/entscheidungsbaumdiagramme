@@ -13,7 +13,7 @@ Env vars (no prefix; each field name IS its environment variable, case-insensiti
                                    e.g. ``https://ebd.hochfrequenz.app/mcp``
   * ``MCP_RESOURCE``               RFC 9728 resource value; defaults to the audience
   * ``MCP_ENABLE``                 set false to serve only ``/healthz`` (no ``/mcp``)
-  * ``EBD_DATA_DIR``               directory of the machine-readable EBD data (``format_versions.json``,
+  * ``EBD_DATA_DIR``               directory of the machine-readable EBD data (one directory per format version,
                                    ``FVxxxx/E_xxxx.json``); defaults to ``/app/data`` (the image layout)
   * ``MCP_AUTH_DISABLED``          set true to run ``/mcp`` WITHOUT authentication (local development only)
 

@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp import tools
 from ebd_mcp.responses import EbdListResponse, GetEbdResponse, PidResponse, SearchResponse, ToolError
@@ -30,6 +31,16 @@ def test_list_format_versions(store: EbdStore) -> None:
     assert resp.source.format_version == "FV2610"
     assert resp.source.data_commit == store.data_info.commit
     assert resp.source.data_date == store.data_info.date
+
+
+def test_list_format_versions_if_the_current_one_has_no_data(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it: the list must still be answered,
+    # because every unknown_format_version error sends the caller here
+    resp = tools.list_format_versions(store, date(2026, 6, 1))
+    assert resp.format_version == "FV2604"
+    assert [e.format_version for e in resp.format_versions] == ["FV2304", "FV2610"]
+    assert not any(e.is_current for e in resp.format_versions)
+    assert any("FV2604 is in force" in hint and "no EBD data" in hint for hint in resp.hints)
 
 
 def test_list_ebds_role_and_limit(store: EbdStore) -> None:
@@ -164,9 +175,18 @@ def test_latest_fv_is_accepted_with_not_in_force_hint(store: EbdStore) -> None:
 
 
 def test_empty_fv_is_current(store: EbdStore) -> None:
-    resp = tools.list_ebds(store, date(2026, 6, 1), format_version="")
+    # the fixtures have data for FV2304 and FV2610; in June 2023 FV2304 was in force
+    resp = tools.list_ebds(store, date(2023, 6, 1), format_version="")
     assert not isinstance(resp, ToolError)
-    assert resp.format_version == "FV2604"
+    assert resp.format_version == "FV2304"
+
+
+def test_current_fv_without_data_is_an_error(store: EbdStore) -> None:
+    # FV2604 was in force in June 2026, but the fixtures have no data for it
+    resp = tools.list_ebds(store, date(2026, 6, 1))
+    assert isinstance(resp, ToolError)
+    assert resp.error == "unknown_format_version"
+    assert resp.candidates == ["FV2304", "FV2610"]
 
 
 def test_future_fv_hint(store: EbdStore) -> None:
@@ -244,7 +264,7 @@ def test_get_ebd_full_with_assume(store: EbdStore) -> None:
     }
     assert codes <= _FEEDER_CODES
     assert any("10=nein" in h for h in resp.hints)
-    assert len(store.get("FV2610", "E_0622").rows) == 38  # the store is untouched
+    assert len(store.get(EdifactFormatVersion.FV2610, "E_0622").rows) == 38  # the store is untouched
 
 
 def _excluded(step: object, answer: bool | None, assume: dict[str, bool]) -> bool:

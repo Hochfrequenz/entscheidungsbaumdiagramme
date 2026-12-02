@@ -2,6 +2,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from efoli import EdifactFormatVersion
 
 from ebd_mcp import outcomes, tools
 from ebd_mcp.responses import ExplainResponse, ToolError
@@ -151,7 +152,7 @@ def test_explain_failure_without_assume_becomes_graph_unavailable(
 
     monkeypatch.setattr(outcomes, "explain_outcomes", boom)
     with pytest.raises(outcomes.GraphUnavailableError, match="RuntimeError: kaputt"):
-        outcomes.explain(fresh, "FV2610", "E_0622")
+        outcomes.explain(fresh, EdifactFormatVersion.FV2610, "E_0622")
     # get_result_code falls back to occurrences without paths
     resp = tools.get_result_code(fresh, TODAY, "E_0622", "A04", "FV2610")
     assert not isinstance(resp, ToolError)
@@ -159,7 +160,7 @@ def test_explain_failure_without_assume_becomes_graph_unavailable(
     assert resp.paths_unavailable_reason == "RuntimeError: kaputt"
     # with assume: other exceptions -> GraphUnavailableError
     with pytest.raises(outcomes.GraphUnavailableError):
-        outcomes.explain(fresh, "FV2610", "E_0622", assume={"50": False})
+        outcomes.explain(fresh, EdifactFormatVersion.FV2610, "E_0622", assume={"50": False})
     err = tools.explain_ebd_outcomes(fresh, TODAY, "E_0622", ["A04"], {"50": False}, "FV2610")
     assert isinstance(err, ToolError)
     assert err.error == "graph_unavailable"
@@ -173,7 +174,7 @@ def test_value_error_with_assume_propagates(fixture_data_dir: Path, monkeypatch:
 
     monkeypatch.setattr(outcomes, "explain_outcomes", bad)
     with pytest.raises(ValueError, match="Entscheidungsschritt"):
-        outcomes.explain(fresh, "FV2610", "E_0622", assume={"50": False})
+        outcomes.explain(fresh, EdifactFormatVersion.FV2610, "E_0622", assume={"50": False})
     err = tools.explain_ebd_outcomes(fresh, TODAY, "E_0622", ["A04"], {"50": False}, "FV2610")
     assert isinstance(err, ToolError)
     assert err.error == "invalid_assume"
@@ -183,7 +184,7 @@ def test_result_code_response_does_not_alias_cache(store: EbdStore) -> None:
     resp = tools.get_result_code(store, TODAY, "E_0622", "A04", "FV2610")
     assert not isinstance(resp, ToolError)
     resp.notes.append("mutated")
-    cached = outcomes.explain(store, "FV2610", "E_0622")
+    cached = outcomes.explain(store, EdifactFormatVersion.FV2610, "E_0622")
     a04 = next(o for o in cached.outcomes if o.result_code == "A04")
     assert "mutated" not in a04.notes
 

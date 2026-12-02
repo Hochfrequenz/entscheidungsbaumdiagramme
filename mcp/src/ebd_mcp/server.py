@@ -7,10 +7,11 @@ Design:
   * read-only -- every tool is a thin wrapper around a plain function in :mod:`ebd_mcp.tools` and carries
     ``readOnlyHint=True``; there are no writing tools.
   * the plain tool functions return the pydantic response model *or* a :class:`~ebd_mcp.responses.ToolError`
-    (returned, not raised). The wrappers pass both through :func:`_mcp_result`: a ToolError becomes an MCP
-    error result (``isError: true``) whose text content is the JSON of the ToolError, so the agent still sees
-    the hints/candidates. FastMCP wraps the union output in ``{"result": ...}`` in ``structuredContent`` (the
-    error result uses the same envelope); the text content is the plain JSON of the model.
+    (returned, not raised). The wrappers are annotated with the response model only, so FastMCP derives the
+    output schema from it and ``structuredContent`` is the model itself (no envelope). A ToolError is raised
+    by :func:`_unwrap` as :class:`ExpectedToolError` and turned into an MCP error result (``isError: true``)
+    by :class:`ToolErrorMiddleware`: text and structured content are the ToolError, so the agent still sees
+    the hints/candidates.
   * ``today`` is evaluated per call (:func:`~ebd_mcp.format_versions.today_berlin`), so the default
     ``current`` format version switches at midnight Europe/Berlin without a restart.
   * auth -- Auth0 OAuth 2.1 *resource server* exactly like ``Hochfrequenz/ahbicht-functions``
@@ -20,14 +21,17 @@ Design:
 import importlib.metadata
 import logging
 import os
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import urlsplit
 
+from efoli import EdifactFormatVersion
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError as FastMcpToolError
 from fastmcp.server.auth import AuthProvider, JWTVerifier, RemoteAuthProvider
 from fastmcp.server.http import HostOriginGuardMiddleware
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
-from mcp.types import TextContent, ToolAnnotations
+from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
 from pydantic import AnyHttpUrl, BaseModel, Field
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
@@ -127,21 +131,44 @@ def _server_version() -> str:
         return "0.0.0"
 
 
-def _mcp_result(result: BaseModel) -> Any:
+class ExpectedToolError(FastMcpToolError):
     """
-    The tool's answer for FastMCP: response models unchanged, a ToolError as MCP error result (``isError: true``).
+    An expected error of a tool (unknown EBD, unknown format version, ...), carrying the ToolError model.
 
-    Text and structured content of the error result carry the full ToolError (message, hints, candidates), the
-    structured content in the same ``{"result": ...}`` envelope as successful answers. Returns ``Any`` because the
-    wrappers keep their ``Response | ToolError`` annotations: FastMCP derives the output schema from them.
+    A subclass of FastMCP's ToolError: its message (the JSON of the model) always reaches the client, also if
+    ToolErrorMiddleware is not installed. Logged at INFO, not ERROR: an unknown EBD code is normal traffic.
     """
+
+    def __init__(self, error: ToolError) -> None:
+        super().__init__(error.model_dump_json(), log_level=logging.INFO)
+        self.error = error
+
+
+def _unwrap[T: BaseModel](result: T | ToolError) -> T:
+    """The response model of a tool function; a returned ToolError is raised as ExpectedToolError."""
     if isinstance(result, ToolError):
-        return ToolResult(
-            content=[TextContent(type="text", text=result.model_dump_json())],
-            structured_content={"result": result.model_dump(mode="json")},
-            is_error=True,
-        )
+        raise ExpectedToolError(result)
     return result
+
+
+class ToolErrorMiddleware(Middleware):
+    """Turns an ExpectedToolError into an MCP error result (``isError: true``) with the ToolError as content."""
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        try:
+            return await call_next(context)
+        except ExpectedToolError as exc:
+            # returned, not re-raised: a raised ToolError reaches the client as text only, and the agent should also
+            # get the ToolError as structured content
+            return ToolResult(
+                content=[TextContent(type="text", text=exc.error.model_dump_json())],
+                structured_content=exc.error.model_dump(mode="json"),
+                is_error=True,
+            )
 
 
 def _build_auth(settings: McpSettings) -> AuthProvider | None:
@@ -175,7 +202,13 @@ def _health_response(store: EbdStore) -> JSONResponse:
 
 def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     """The FastMCP server with all read-only EBD tools, auth (if configured) and ``GET /healthz``."""
-    mcp = FastMCP(name="EBD MCP", instructions=_INSTRUCTIONS, version=_server_version(), auth=_build_auth(settings))
+    mcp = FastMCP(
+        name="EBD MCP",
+        instructions=_INSTRUCTIONS,
+        version=_server_version(),
+        auth=_build_auth(settings),
+        middleware=[ToolErrorMiddleware()],
+    )
 
     @mcp.tool(
         name="list_format_versions",
@@ -202,8 +235,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         role: RoleParam = None,
         limit: LimitParam = 20,
         offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).")] = 0,
-    ) -> EbdListResponse | ToolError:
-        return _mcp_result(tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset))
+    ) -> EbdListResponse:
+        return _unwrap(tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset))
 
     @mcp.tool(
         name="find_ebds_by_pruefidentifikator",
@@ -217,10 +250,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     def find_ebds_by_pruefidentifikator(
         pruefidentifikator: Annotated[str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.")],
         format_version: FormatVersionParam = None,
-    ) -> PidResponse | ToolError:
-        return _mcp_result(
-            tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version)
-        )
+    ) -> PidResponse:
+        return _unwrap(tools.find_ebds_by_pruefidentifikator(store, today_berlin(), pruefidentifikator, format_version))
 
     @mcp.tool(
         name="search_ebds",
@@ -239,8 +270,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         chapter: ChapterParam = None,
         role: RoleParam = None,
         limit: LimitParam = 20,
-    ) -> SearchResponse | ToolError:
-        return _mcp_result(tools.search_ebds(store, today_berlin(), query, format_version, chapter, role, limit))
+    ) -> SearchResponse:
+        return _unwrap(tools.search_ebds(store, today_berlin(), query, format_version, chapter, role, limit))
 
     @mcp.tool(
         name="get_result_code",
@@ -258,10 +289,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         max_routes: Annotated[
             int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).")
         ] = 5,
-    ) -> ResultCodeResponse | ToolError:
-        return _mcp_result(
-            tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes)
-        )
+    ) -> ResultCodeResponse:
+        return _unwrap(tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes))
 
     @mcp.tool(
         name="get_ebd",
@@ -289,8 +318,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ] = "summary",
         step_number: Annotated[str | int | None, Field(description="Schrittnummer für view=step, z.B. '50'.")] = None,
         assume: AssumeParam = None,
-    ) -> GetEbdResponse | ToolError:
-        return _mcp_result(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
+    ) -> GetEbdResponse:
+        return _unwrap(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
 
     @mcp.tool(
         name="explain_ebd_outcomes",
@@ -316,8 +345,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ] = None,
         assume: AssumeParam = None,
         format_version: FormatVersionParam = None,
-    ) -> ExplainResponse | ToolError:
-        return _mcp_result(
+    ) -> ExplainResponse:
+        return _unwrap(
             tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, result_codes, assume, format_version)
         )
 
@@ -330,9 +359,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
 
 def _load_store(data_dir: "Path") -> EbdStore:
     """Load the EBD data once at startup; fail fast with a clear message if the data dir is wrong."""
-    if not (data_dir / "format_versions.json").is_file():
+    if not any((data_dir / fv.value).is_dir() for fv in EdifactFormatVersion):
         raise RuntimeError(
-            f"No format_versions.json in EBD data directory {str(data_dir)!r}. "
+            f"No format version directory (FVxxxx) in EBD data directory {str(data_dir)!r}. "
             "Set EBD_DATA_DIR to a checkout of machine-readable_entscheidungsbaumdiagramme."
         )
     return EbdStore.load(data_dir)

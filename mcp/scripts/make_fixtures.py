@@ -11,8 +11,6 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT_FILES = ["format_versions.json"]
-
 # (format version, file name) -> reason
 SELECTION: dict[str, list[str]] = {
     "FV2610": [
@@ -41,14 +39,11 @@ SELECTION: dict[str, list[str]] = {
 
 
 def main(data_dir: Path, out_dir: Path) -> None:
-    for name in ROOT_FILES:
-        out_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(data_dir / name, out_dir / name)
     for fv, files in SELECTION.items():
         (out_dir / fv).mkdir(parents=True, exist_ok=True)
         for name in files:
             shutil.copyfile(data_dir / fv / name, out_dir / fv / name)
-    print(f"Copied {len(ROOT_FILES) + sum(len(f) for f in SELECTION.values())} files to {out_dir}")
+    print(f"Copied {sum(len(f) for f in SELECTION.values())} files to {out_dir}")
 
 
 if __name__ == "__main__":

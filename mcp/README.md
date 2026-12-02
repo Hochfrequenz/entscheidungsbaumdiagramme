@@ -52,7 +52,7 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 | `MCP_AUTH_DISABLED`         | `true`: `/mcp` ohne Authentifizierung (nur lokal; zusammen mit der Auth0-Konfiguration ein Fehler)                   | `false`      |
 | `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                               | Audience     |
 | `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`       |
-| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`format_versions.json`, `FVxxxx/E_xxxx.json`)                           | `/app/data`  |
+| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`FVxxxx/E_xxxx.json`; welche Formatversionen es gibt, weiß efoli)       | `/app/data`  |
 | `EBD_DATA_COMMIT`           | Commit der Daten; Provenienz in jeder Tool-Antwort (`source.data_commit`) und in `/healthz` (im Image per Build-Arg) | leer         |
 | `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer         |
 | `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion |
@@ -68,7 +68,7 @@ Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleic
 ## Lokal starten
 
 Voraussetzung: [uv](https://docs.astral.sh/uv/) und das Daten-Submodule (`git submodule update --init mcp/data`).
-`.python-version` pinnt für Entwicklung und CI die niedrigste unterstützte Python-Version (3.12); das Image läuft ebenfalls auf Python 3.12.
+`.python-version` pinnt für Entwicklung und CI Python 3.15, dieselbe Version wie im Image.
 
 ```sh
 cd mcp

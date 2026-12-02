@@ -11,9 +11,10 @@ import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
+from efoli import EdifactFormatVersion
 from rebdhuhn import convert_table_to_graph
-from rebdhuhn.models import EbdGraph, EbdTable, EbdTableRow
-from rebdhuhn.outcomes import EbdOutcomes, explain_outcomes
+from rebdhuhn.models import EbdGraph, EbdOutcomes, EbdTable, EbdTableRow
+from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.store import EbdStore, normalize_ebd_code
 
@@ -66,7 +67,7 @@ def _reason(exc: Exception) -> str:
 # No cache is single-flight: concurrent misses of the same key may compute twice (bounded by the semaphore).
 # BusyError is raised, never returned, so it is never cached.
 @functools.cache
-def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailableError:
+def _graph(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdGraph | GraphUnavailableError:
     """The graph, or the error why there is none. Errors are returned (not raised) so that the cache keeps them."""
     table = store.get(fv, ebd_code)
     if not table.rows:
@@ -81,7 +82,9 @@ def _graph(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph | GraphUnavailab
 
 
 @functools.cache
-def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) -> EbdOutcomes | GraphUnavailableError:
+def _explain_cached(
+    store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, max_routes: int
+) -> EbdOutcomes | GraphUnavailableError:
     """The outcomes, or the error why there are none. Errors are returned (not raised) so that the cache keeps them."""
     try:
         graph = _graph_or_raise(store, fv, ebd_code)
@@ -98,7 +101,7 @@ def _explain_cached(store: EbdStore, fv: str, ebd_code: str, max_routes: int) ->
 
 @functools.lru_cache(maxsize=_ASSUMED_CACHE_SIZE)
 def _explain_assumed(
-    store: EbdStore, fv: str, ebd_code: str, assume: frozenset[tuple[str, bool]], max_routes: int
+    store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, assume: frozenset[tuple[str, bool]], max_routes: int
 ) -> EbdOutcomes | GraphUnavailableError:
     """
     The outcomes under the assumed answers, or the error why there are none (returned, so cached). A ValueError of
@@ -117,7 +120,7 @@ def _explain_assumed(
         return GraphUnavailableError(_reason(exc))
 
 
-def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
+def _graph_or_raise(store: EbdStore, fv: EdifactFormatVersion, ebd_code: str) -> EbdGraph:
     graph = _graph(store, fv, ebd_code)
     if isinstance(graph, GraphUnavailableError):
         raise GraphUnavailableError(graph.reason)
@@ -126,7 +129,7 @@ def _graph_or_raise(store: EbdStore, fv: str, ebd_code: str) -> EbdGraph:
 
 def explain(
     store: EbdStore,
-    fv: str,
+    fv: EdifactFormatVersion,
     ebd_code: str,
     assume: Mapping[str, bool] | None = None,
     max_routes: int = 20,
