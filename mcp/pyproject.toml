@@ -81,12 +81,7 @@ select = [
     "ISC", # flake8-implicit-str-concat
 ]
 ignore = [
-    "PLR0913", # too-many-arguments
-    "PLR0917", # too-many-positional-arguments
-    "PLR0912", # too-many-branches
-    "PLR0915", # too-many-statements
-    "PLR2004", # magic-value-comparison
-    "ISC001",  # single-line-implicit-string-concatenation (conflicts with ruff format)
+    "ISC001", # single-line-implicit-string-concatenation (conflicts with ruff format)
 ]
 
 [tool.ruff.lint.isort]

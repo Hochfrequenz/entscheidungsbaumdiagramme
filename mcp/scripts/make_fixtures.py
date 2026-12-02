@@ -47,6 +47,6 @@ def main(data_dir: Path, out_dir: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 3:  # noqa: PLR2004 -- script name, data dir, output dir
         sys.exit(__doc__)
     main(Path(sys.argv[1]), Path(sys.argv[2]))

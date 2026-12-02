@@ -199,7 +199,7 @@ def list_format_versions(store: EbdStore, reference_date: date) -> FormatVersion
     )
 
 
-def list_ebds(
+def list_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     store: EbdStore,
     reference_date: date,
     format_version: str | None = None,
@@ -424,7 +424,7 @@ def _questions_view(
     )
 
 
-def _step_view(
+def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the step view needs
     store: EbdStore,
     fv: EdifactFormatVersion,
     table: EbdTable,
@@ -490,7 +490,7 @@ def _step_view(
     )
 
 
-def get_ebd(
+def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     store: EbdStore,
     reference_date: date,
     ebd_code: str,
@@ -620,7 +620,7 @@ def _wildcard_hints(outcomes: EbdOutcomes, code: str) -> list[str]:
     return []
 
 
-def get_result_code(
+def get_result_code(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     store: EbdStore,
     reference_date: date,
     ebd_code: str,
@@ -813,7 +813,7 @@ def _check_result_codes(
     return wanted
 
 
-def explain_ebd_outcomes(
+def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     store: EbdStore,
     reference_date: date,
     ebd_code: str,
@@ -891,7 +891,7 @@ def _query_too_long(fv: EdifactFormatVersion, size: str) -> ToolError:
     )
 
 
-def search_ebds(
+def search_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     store: EbdStore,
     reference_date: date,
     query: str,
