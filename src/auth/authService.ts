@@ -22,8 +22,12 @@ function isSafeReturnTo(path: unknown): path is string {
   );
 }
 
+// Set once logout starts: the store change makes the guard try to remember the page being left,
+// and the next login should not return to it. The page navigates away, so it never resets.
+let isLoggingOut = false;
+
 function rememberReturnTo(path: string): void {
-  if (isSafeReturnTo(path)) {
+  if (!isLoggingOut && isSafeReturnTo(path)) {
     window.sessionStorage.setItem(RETURN_TO_KEY, path);
   }
 }
@@ -80,6 +84,8 @@ async function logout(): Promise<void> {
       returnTo: window.location.origin,
     },
   };
+  isLoggingOut = true;
+  window.sessionStorage.removeItem(RETURN_TO_KEY);
   await auth0Client.logout(logoutOptions);
   user.set({});
   isAuthenticated.set(false);

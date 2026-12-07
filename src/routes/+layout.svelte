@@ -21,19 +21,30 @@
   }
 
   onMount(async () => {
-    await auth.createClient();
-
     let returnTo: string | undefined;
-    if (
-      window.location.search.includes("code=") ||
-      window.location.search.includes("state=")
-    ) {
-      returnTo = await auth.handleRedirectCallback();
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
+    try {
+      await auth.createClient();
 
-    await auth.checkAuth();
-    isLoading = false;
+      if (
+        window.location.search.includes("code=") ||
+        window.location.search.includes("state=")
+      ) {
+        returnTo = await auth.handleRedirectCallback();
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      }
+
+      await auth.checkAuth();
+    } catch (e) {
+      // A failed auth init counts as logged out: the guard still protects private routes, and
+      // public pages render instead of hanging on "Loading...".
+      console.error(e);
+    } finally {
+      isLoading = false;
+    }
 
     if (returnTo && $isAuthenticated) {
       await goto(returnTo, { replaceState: true });
