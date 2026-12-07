@@ -12,29 +12,42 @@
 
   let isLoading = true;
 
+  function sendToLandingPage() {
+    const { pathname, search, hash } = window.location;
+    if (pathname !== `${base}/`) {
+      auth.rememberReturnTo(pathname + search + hash);
+    }
+    goto(`${base}/`);
+  }
+
   onMount(async () => {
     await auth.createClient();
 
+    let returnTo: string | undefined;
     if (
       window.location.search.includes("code=") ||
       window.location.search.includes("state=")
     ) {
-      await auth.handleRedirectCallback();
+      returnTo = await auth.handleRedirectCallback();
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
     await auth.checkAuth();
     isLoading = false;
 
+    if (returnTo && $isAuthenticated) {
+      await goto(returnTo, { replaceState: true });
+    }
+
     isAuthenticated.subscribe((value: boolean) => {
       if (!value && !isLoading && $page.url.pathname !== `${base}/`) {
-        goto(`${base}/`);
+        sendToLandingPage();
       }
     });
   });
 
   $: if (!$isAuthenticated && !isLoading && $page.url.pathname !== `${base}/`) {
-    goto(`${base}/`);
+    sendToLandingPage();
   }
 
   $: isEbdRoute = $page.url.pathname.startsWith(`${base}/ebd`);
