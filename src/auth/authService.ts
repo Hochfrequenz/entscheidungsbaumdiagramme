@@ -6,6 +6,32 @@ import { isAuthenticated, user } from "$src/store";
 
 let auth0Client: Auth0Client;
 
+// Where a logged-out visitor was headed before the auth guard sent them to the landing page.
+// sessionStorage, not appState alone: the guard runs before the user clicks "log in".
+const RETURN_TO_KEY = "auth:returnTo";
+
+type AppState = { returnTo?: string };
+
+/** Accepts only in-app paths, so a crafted value cannot redirect off-site. */
+function isSafeReturnTo(path: unknown): path is string {
+  return (
+    typeof path === "string" &&
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    !path.startsWith("/\\")
+  );
+}
+
+// Set once logout starts: the store change makes the guard try to remember the page being left,
+// and the next login should not return to it. The page navigates away, so it never resets.
+let isLoggingOut = false;
+
+function rememberReturnTo(path: string): void {
+  if (!isLoggingOut && isSafeReturnTo(path)) {
+    window.sessionStorage.setItem(RETURN_TO_KEY, path);
+  }
+}
+
 function isDevelopmentEnvironment(): boolean {
   return import.meta.env.DEV || window.location.hostname === "localhost";
 }
@@ -32,18 +58,23 @@ async function createClient(): Promise<Auth0Client> {
 
 async function loginWithRedirect(): Promise<void> {
   try {
-    await auth0Client.loginWithRedirect();
+    const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY) ?? undefined;
+    await auth0Client.loginWithRedirect<AppState>({ appState: { returnTo } });
   } catch (e) {
     console.error(e);
   }
 }
 
-async function handleRedirectCallback(): Promise<void> {
+/** Completes the login and returns the in-app path the user originally asked for, if any. */
+async function handleRedirectCallback(): Promise<string | undefined> {
   try {
-    await auth0Client.handleRedirectCallback();
+    const { appState } = await auth0Client.handleRedirectCallback<AppState>();
     await updateAuthStore();
+    window.sessionStorage.removeItem(RETURN_TO_KEY);
+    return isSafeReturnTo(appState?.returnTo) ? appState.returnTo : undefined;
   } catch (e) {
     console.error(e);
+    return undefined;
   }
 }
 
@@ -53,6 +84,8 @@ async function logout(): Promise<void> {
       returnTo: window.location.origin,
     },
   };
+  isLoggingOut = true;
+  window.sessionStorage.removeItem(RETURN_TO_KEY);
   await auth0Client.logout(logoutOptions);
   user.set({});
   isAuthenticated.set(false);
@@ -84,6 +117,7 @@ const auth = {
   createClient,
   loginWithRedirect,
   handleRedirectCallback,
+  rememberReturnTo,
   logout,
   updateAuthStore,
   checkAuth,
