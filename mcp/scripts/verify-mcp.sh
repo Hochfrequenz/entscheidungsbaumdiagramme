@@ -4,7 +4,9 @@
 # Checks (mirroring Hochfrequenz/fristenkalender-functions' verify-mcp):
 #   1. the MCP endpoint answers an MCP `initialize` request at /mcp
 #   2. when auth is ON: RFC 9728 Protected Resource Metadata is public at
-#      /.well-known/oauth-protected-resource/mcp and points at the Auth0 tenant
+#      /.well-known/oauth-protected-resource/mcp and lists the authorization
+#      servers: the Hochfrequenz Auth0 tenant and, with EXPECT_ENTRA=1, Microsoft
+#      Entra ID (login.microsoftonline.com)
 #   3. when auth is ON: an unauthenticated call is rejected with 401 +
 #      WWW-Authenticate carrying the resource_metadata pointer
 #
@@ -12,6 +14,8 @@
 #   scripts/verify-mcp.sh <base-url>
 #   scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
 #   EXPECT_AUTH=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app   # fail if auth is off
+#   EXPECT_ENTRA=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # fail if Entra is not advertised
+#   EXPECT_AUTH0=0 EXPECT_ENTRA=1 scripts/verify-mcp.sh <url>           # Entra-only deployment
 #
 # Exit code is non-zero if any expected check fails.
 
@@ -24,6 +28,8 @@ if [[ -z "$BASE" ]]; then
 fi
 BASE="${BASE%/}" # strip trailing slash
 EXPECT_AUTH="${EXPECT_AUTH:-0}"
+EXPECT_AUTH0="${EXPECT_AUTH0:-1}"
+EXPECT_ENTRA="${EXPECT_ENTRA:-0}"
 
 fail=0
 note() { printf '  %s\n' "$1"; }
@@ -54,15 +60,24 @@ case "$status" in
       bad "401 without a WWW-Authenticate: Bearer resource_metadata=... header"
       note "got: ${www_auth:-<none>}"
     fi
-    # 2. Protected Resource Metadata must be public and point at the Hochfrequenz tenant
+    # 2. Protected Resource Metadata must be public and list the expected authorization servers
     prm="$(curl -s "${BASE}/.well-known/oauth-protected-resource/mcp" || true)"
     if printf '%s' "$prm" | grep -q '"authorization_servers"'; then
       ok "RFC 9728 metadata is served"
       note "$prm"
       if printf '%s' "$prm" | grep -q 'auth\.hochfrequenz\.de'; then
-        ok "authorization server is the Hochfrequenz Auth0 tenant"
-      else
+        ok "authorization servers include the Hochfrequenz Auth0 tenant"
+      elif [[ "$EXPECT_AUTH0" == "1" ]]; then
         bad "metadata does not point at auth.hochfrequenz.de -- wrong/misconfigured tenant?"
+      else
+        note "no Auth0 authorization server (EXPECT_AUTH0=0)"
+      fi
+      if printf '%s' "$prm" | grep -q 'login\.microsoftonline\.com/[^"]*/v2\.0'; then
+        ok "authorization servers include Microsoft Entra ID"
+      elif [[ "$EXPECT_ENTRA" == "1" ]]; then
+        bad "metadata does not list a login.microsoftonline.com/<tenant>/v2.0 issuer, but EXPECT_ENTRA=1"
+      else
+        note "no Microsoft Entra ID authorization server (colleague SSO not configured)"
       fi
     else
       bad "no RFC 9728 metadata at /.well-known/oauth-protected-resource/mcp"

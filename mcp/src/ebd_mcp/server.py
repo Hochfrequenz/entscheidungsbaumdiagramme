@@ -14,8 +14,9 @@ Design:
     the hints/candidates.
   * ``today`` is evaluated per call (:func:`~ebd_mcp.format_versions.today_berlin`), so the default
     ``current`` format version switches at midnight Europe/Berlin without a restart.
-  * auth -- Auth0 OAuth 2.1 *resource server* exactly like ``Hochfrequenz/ahbicht-functions``
-    (see :mod:`ebd_mcp.settings`); mandatory unless explicitly switched off with ``MCP_AUTH_DISABLED=true``.
+  * auth -- OAuth 2.1 *resource server* accepting Auth0 (customers) and/or Microsoft Entra ID (colleagues) tokens
+    (see :mod:`ebd_mcp.auth`, :mod:`ebd_mcp.settings`); mandatory unless explicitly switched off with
+    ``MCP_AUTH_DISABLED=true``.
 """
 
 import importlib.metadata
@@ -27,12 +28,11 @@ from urllib.parse import urlsplit
 from efoli import EdifactFormatVersion
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError as FastMcpToolError
-from fastmcp.server.auth import AuthProvider, JWTVerifier, RemoteAuthProvider
 from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
-from pydantic import AnyHttpUrl, BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool
 from starlette.applications import Starlette
 from starlette.middleware import Middleware as AsgiMiddleware
 from starlette.middleware.cors import CORSMiddleware
@@ -40,6 +40,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from ebd_mcp import tools
+from ebd_mcp.auth import build_auth
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.responses import (
     PRUEFIDENTIFIKATOR_INPUT,
@@ -198,29 +199,6 @@ class ToolErrorMiddleware(Middleware):
             )
 
 
-def _build_auth(settings: McpSettings) -> AuthProvider | None:
-    """
-    Build an OAuth 2.1 resource-server auth provider, or ``None`` when auth is off.
-
-    Mirrors ``Hochfrequenz/ahbicht-functions``: we only *validate* Auth0-issued bearer JWTs (JWKS/RS256,
-    ``iss``/``aud``/``exp``) and advertise the tenant as the authorization server (RFC 9728).
-    """
-    if not settings.auth_enabled:
-        _logger.warning("MCP auth is DISABLED (MCP_AUTH_DISABLED=true) -- do not do this in prod")
-        return None
-    verifier = JWTVerifier(
-        jwks_uri=settings.jwks_uri,
-        issuer=settings.issuer,
-        audience=settings.mcp_auth0_audience,
-    )
-    return RemoteAuthProvider(
-        token_verifier=verifier,
-        authorization_servers=[AnyHttpUrl(settings.issuer)],
-        # host root so the PRM lands at <root>/.well-known/oauth-protected-resource/mcp
-        base_url=settings.base_url,
-    )
-
-
 def _health_response(store: EbdStore) -> JSONResponse:
     return JSONResponse(
         {"status": "ok", "data_commit": store.data_info.commit, "data_date": store.data_info.date},
@@ -233,7 +211,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="EBD MCP",
         instructions=_INSTRUCTIONS,
         version=_server_version(),
-        auth=_build_auth(settings),
+        auth=build_auth(settings),
         middleware=[ToolErrorMiddleware()],
         # an unexpected exception must not send its message to the client; ExpectedToolError still arrives
         mask_error_details=True,
