@@ -22,21 +22,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --locked --group linting ruff check
 
   ruff-format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --locked --group linting ruff format --check
 
   mypy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       # strict, see [tool.mypy] in mcp/pyproject.toml
       - run: uv run --locked --group type_check mypy src tests
 
@@ -47,7 +47,7 @@ jobs:
       - name: Init data submodule only
         run: git submodule update --init mcp/data
         working-directory: .
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --locked --group tests pytest
 
   coverage:
@@ -57,7 +57,7 @@ jobs:
       - name: Init data submodule only
         run: git submodule update --init mcp/data
         working-directory: .
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       # threshold: fail_under in [tool.coverage.report] in mcp/pyproject.toml
       - run: uv run --locked --group coverage coverage run -m pytest
       - run: uv run --locked --group coverage coverage report
