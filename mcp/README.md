@@ -155,10 +155,12 @@ Host(`ebd.hochfrequenz.app`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPref
 ``PathPrefix(`/mcp`)`` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
 Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
 
-**Umgebungsvariablen je Umgebung:**
+**Umgebungsvariablen je Umgebung** (wie bei AHB-Tabellen, in `compose.yaml` fest eingetragen statt in der `.env` des Hosts, weil keiner der Werte geheim ist und sie ohnehin zur Umgebung gehören):
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
 - `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+- `MCP_RESOURCE` = dieselbe URL, explizit gesetzt wie bei AHB-Tabellen (MCP-Clients lehnen Resource-Metadaten eines anderen Origins ab).
+- `MCP_ENABLE` ist standardmäßig `true`; `MCP_ENABLE=false` in der `.env` des Hosts schaltet `/mcp` ab (nur `/healthz` bleibt).
 - für Kollegen-SSO zusätzlich `MCP_ENTRA_TENANT_ID` = Hochfrequenz-Tenant-GUID und `MCP_ENTRA_AUDIENCE` = Client-ID der Entra-API-App der Umgebung (wie bei `ahb-tabellen`).
 
 **Hinweis:** Deployments ohne Auth-Variablen starten nicht, außer mit `MCP_AUTH_DISABLED=true`.
@@ -167,11 +169,11 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 ## Auth0-Übergabe-Checkliste
 
-Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, wie bei `ahbicht-functions`. Details:
-[`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md).
+Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, nach dem Vorbild der AHB-Tabellen-MCP-APIs (z. B. "AHB-Tabellen MCP (stage, hochfrequenz.app)"). Hintergrund zu CIMD:
+[`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
 
-- [ ] Auth0-API je Umgebung (Stage und Prod) anlegen.
-- [ ] Identifier der API = kanonische MCP-URL der Umgebung (`https://ebd.hochfrequenz.app/mcp` bzw. `https://ebd-stage.hochfrequenz.app/mcp`); identisch zu `MCP_AUTH0_AUDIENCE`.
+- [ ] Auth0-API je Umgebung anlegen: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)".
+- [ ] Identifier der API = kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`); identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`. Der Identifier lässt sich nachträglich nicht ändern.
 - [ ] Third-Party-Default-Permissions der API auf "Authorized" setzen.
 - [ ] "Allow Offline Access" an der API aktivieren.
 - [ ] MCP-Clients per CIMD importieren (Client ID Metadata Document, keine DCR).
