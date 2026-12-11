@@ -116,8 +116,9 @@ def test_unknown(fvs: FormatVersions, value: str) -> None:
 
 
 def test_current_before_first_raises(fvs: FormatVersions) -> None:
-    with pytest.raises(UnknownFormatVersionError):
+    with pytest.raises(UnknownFormatVersionError) as exc:
         fvs.current(date(2020, 1, 1))
+    assert "No EBD data for 2020-01-01; the data starts with FV2304" in str(exc.value)
 
 
 def test_today_berlin() -> None:

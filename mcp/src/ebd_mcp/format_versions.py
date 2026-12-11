@@ -73,15 +73,16 @@ class FormatVersions:
         if not self.has_data(format_version):
             first = self.versions[0]
             if day < first.valid_from:
-                # Do not name the format version efoli returns: for days before the range it knows (before
-                # 2021-04-01) efoli gives its first format version, which was not in force then. Neither is it
-                # known to be in force for days in efoli's range that precede the data.
+                # Before the data starts, name where the data starts rather than a format version: for days before
+                # the range efoli knows (before 2021-04-01) efoli gives its first format version, which was not in
+                # force then; and where the data starts is what the caller can use.
                 reason = (
                     f"No EBD data for {day.isoformat()}; the data starts with {first.format_version.value} "
                     f"(valid from {first.valid_from.isoformat()})."
                 )
             else:
-                # inside the range of the data efoli knows the day, so the format version is in force
+                # from the first format version with data on, efoli's answer is in force (a gap in the data, or a
+                # newer format version without data)
                 reason = f"{format_version.value} is in force on {day.isoformat()}, but no EBD data is loaded for it."
             raise UnknownFormatVersionError(original, self._valid_values(), reason)
         return format_version
