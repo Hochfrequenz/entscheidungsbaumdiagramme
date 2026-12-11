@@ -4,56 +4,13 @@
   const mcpUrl = "https://ebd.hochfrequenz.app/mcp";
   const claudeCodeCommand = `claude mcp add --transport http ebd ${mcpUrl}`;
 
-  const tools: { name: string; description: string }[] = [
-    {
-      name: "list_format_versions",
-      description:
-        "Alle bekannten Formatversionen (FV); markiert die heute gültige („current“) und die neueste („latest“).",
-    },
-    {
-      name: "list_ebds",
-      description:
-        "EBDs einer Formatversion kompakt auflisten, filterbar nach Kapitel und Rolle.",
-    },
-    {
-      name: "find_ebds_by_pruefidentifikator",
-      description: "Alle EBDs zu einem Prüfidentifikator (z. B. 55003).",
-    },
-    {
-      name: "search_ebds",
-      description:
-        "Volltextsuche über Name, Prüffragen, Ergebnis-Codes und Hinweise der EBDs.",
-    },
-    {
-      name: "get_result_code",
-      description:
-        "Alle Wege zu einem Code: Wo kommt der Ergebnis-Code A04 in EBD E_0622 vor? Mit Prüffrage und Pfad(en) dorthin.",
-    },
-    {
-      name: "get_ebd",
-      description:
-        "Der Entscheidungsbaum: Übersicht, alle Prüffragen, einzelner Prüfschritt oder (auf Wunsch) vollständig – auf Wunsch gefiltert nach feststehenden Antworten (z. B. „Einspeiser“).",
-    },
-    {
-      name: "explain_ebd_outcomes",
-      description:
-        "Gezielte Was-wäre-wenn-Frage: Kann mich der Ergebnis-Code A04 überhaupt treffen, wenn ich Einspeiser bin?",
-    },
-  ];
-
-  const neighbours: { name: string; description: string }[] = [
-    {
-      name: "ahb-tabellen",
-      description: "Anwendungshandbücher (AHB) und Prüfidentifikatoren",
-    },
-    {
-      name: "ahbicht-functions",
-      description: "Auswertung von Bedingungen wie [931]",
-    },
-    {
-      name: "fristenkalender-functions",
-      description: "Fristen und Fristenkalender",
-    },
+  // what users can ask for, in their words; the tool names are for the AI client, not for them
+  const capabilities: string[] = [
+    "EBDs einer Formatversion auflisten oder zu einem Prüfidentifikator finden",
+    "in Prüffragen, Ergebnis-Codes und Hinweisen suchen",
+    "einen Entscheidungsbaum ganz oder Schritt für Schritt lesen",
+    "zeigen, wo ein Ergebnis-Code vorkommt und wie man dorthin kommt",
+    "prüfen, ob ein Ergebnis-Code dich in deiner Rolle treffen kann",
   ];
 </script>
 
@@ -120,45 +77,27 @@
       Was du damit tun kannst
     </h3>
     <p class="leading-relaxed mb-2">
-      Der Server stellt sieben Werkzeuge bereit. Dein KI-Assistent wählt selbst,
-      welches er braucht:
+      Dein KI-Assistent kann damit zum Beispiel:
     </p>
-    <ul class="space-y-2">
-      {#each tools as tool}
-        <li>
-          <code class="font-mono text-sm">{tool.name}</code>
-          <span class="block text-sm opacity-80">{tool.description}</span>
-        </li>
+    <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
+      {#each capabilities as capability}
+        <li>{capability}</li>
       {/each}
     </ul>
-    <p class="text-sm mt-3 opacity-70">
-      Ohne Angabe einer Formatversion gilt die heute gültige, nicht die neueste.
-      Jede Antwort nennt die verwendete Formatversion.
-    </p>
     <p class="leading-relaxed mt-3">
-      Beispiel: „Ich bin Einspeiser – welche Ablehnungsgründe von E_0622 können
-      mich treffen?“ Der Assistent setzt dann die feststehende Antwort „Nein“
-      auf die Frage nach einer verbrauchenden oder ruhenden Marktlokation und
-      bekommt nur den Teil des Baums, der für dich gilt. Annahmen trifft er nur
-      für feststehende Rahmenbedingungen (Art der Marktlokation, Rolle,
-      Anlagentyp), nie für Fristen oder Prüfungen der einzelnen Nachricht; im
-      Zweifel fragt er nach.
+      Frag einfach, etwa: „Ich bin Einspeiser – welche Ablehnungsgründe von
+      E_0622 können mich treffen?“ Ohne Angabe gilt die heute gültige
+      Formatversion.
     </p>
 
     <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
       Weitere MCP-Server
     </h3>
-    <p class="leading-relaxed mb-2">
-      Zu den EBDs gehören weitere Informationen, die in eigenen MCP-Servern
-      liegen:
+    <p class="leading-relaxed">
+      AHB-Tabellen, Bedingungsbaum und Fristenkalender haben eigene MCP-Server.
+      Du erreichst die Apps über die Links unten auf der Seite; dort steht
+      jeweils, wie du sie einbindest.
     </p>
-    <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
-      {#each neighbours as neighbour}
-        <li>
-          <strong>{neighbour.name}</strong>: {neighbour.description}
-        </li>
-      {/each}
-    </ul>
 
     <div class="mt-8 pt-4 border-t-2 border-dashed border-primary">
       <a href="{base}/" class="text-sm hover:underline">
