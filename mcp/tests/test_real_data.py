@@ -129,6 +129,20 @@ def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
     assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in resp.hints
 
 
+def test_pruefidentifikatoren_null_vs_empty_on_real_data(real_store: EbdStore) -> None:
+    """Issue 797: null = FV has no PID mapping (plus hint), [] = mapping exists but EBD has no PID."""
+    old = get_ebd(real_store, _TODAY, "E_0622", EdifactFormatVersion.FV2504)
+    assert isinstance(old, GetEbdResponse)
+    assert old.pruefidentifikatoren is None
+    assert any("first format version with a Prüfidentifikator mapping is FV2510" in h for h in old.hints)
+    with_pids = get_ebd(real_store, _TODAY, "E_0622", _FV)
+    assert isinstance(with_pids, GetEbdResponse)
+    assert with_pids.pruefidentifikatoren == ["55003", "55080"]
+    without = get_ebd(real_store, _TODAY, "E_0005", _FV)
+    assert isinstance(without, GetEbdResponse)
+    assert without.pruefidentifikatoren == []
+
+
 def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
     """The example of the tool descriptions: a feeder (step 10 = Nein), additionally an EEG plant (405/605/805)."""
     feeder = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False})
