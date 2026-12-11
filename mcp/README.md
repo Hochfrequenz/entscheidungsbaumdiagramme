@@ -155,26 +155,23 @@ Host(`ebd.hochfrequenz.app`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPref
 ``PathPrefix(`/mcp`)`` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
 Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
 
-**Umgebungsvariablen je Umgebung:**
+**Umgebungsvariablen je Umgebung**, anders als bei AHB-Tabellen (dort aus der `.env` des Hosts) fest in `compose.yaml` eingetragen: Keiner der Werte ist geheim, sie gehören ohnehin zur Umgebung, und ein fehlender `.env`-Eintrag soll nicht den ganzen Stack samt Web-Container blockieren.
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
-- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Er muss dem Identifier der Auth0-API entsprechen, sonst gibt es 401; weicht er von `MCP_RESOURCE` ab, startet der Server nicht.
+- `MCP_RESOURCE` = dieselbe URL (eine abweichende lehnt der Server beim Start ab). Der Default wäre ohnehin die Audience; explizit gesetzt wie bei AHB-Tabellen. Der Host-Guard und die Protected-Resource-Metadaten werden aus `MCP_RESOURCE` abgeleitet; sind beide Werte gleich, aber für die falsche Umgebung, führt das zu 403 bzw. 401.
+- `MCP_ENABLE` ist standardmäßig `true`; mit `MCP_ENABLE=false` in der `.env` des Hosts und anschließendem `docker compose up -d` des Stacks ist `/mcp` abgeschaltet (nur `/healthz` bleibt).
 - für Kollegen-SSO zusätzlich `MCP_ENTRA_TENANT_ID` = Hochfrequenz-Tenant-GUID und `MCP_ENTRA_AUDIENCE` = Client-ID der Entra-API-App der Umgebung (wie bei `ahb-tabellen`).
 
 **Hinweis:** Deployments ohne Auth-Variablen starten nicht, außer mit `MCP_AUTH_DISABLED=true`.
 
 **Härtung:** `read_only: true` (der Server schreibt nicht ins Dateisystem), non-root (das Image läuft als UID 10001), `cap_drop: [ALL]`, Limits für Speicher, CPU und PIDs, Healthcheck. Das Image bringt bereits einen `HEALTHCHECK` (`/healthz`, 20 s Start-Period) mit.
 
-## Auth0-Übergabe-Checkliste
+## Auth0
 
-Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, wie bei `ahbicht-functions`. Details:
-[`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md).
+Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR). Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
 
-- [ ] Auth0-API je Umgebung (Stage und Prod) anlegen.
-- [ ] Identifier der API = kanonische MCP-URL der Umgebung (`https://ebd.hochfrequenz.app/mcp` bzw. `https://ebd-stage.hochfrequenz.app/mcp`); identisch zu `MCP_AUTH0_AUDIENCE`.
-- [ ] Third-Party-Default-Permissions der API auf "Authorized" setzen.
-- [ ] "Allow Offline Access" an der API aktivieren.
-- [ ] MCP-Clients per CIMD importieren (Client ID Metadata Document, keine DCR).
+Die einmaligen Schritte bis zum Go-live (APIs anlegen, Deployment, Prüfung) stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).
 
 ## Entra
 

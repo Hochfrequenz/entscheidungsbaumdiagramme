@@ -1,8 +1,10 @@
-# EBD.HOCHFREQUENZ.DE
+# Entscheidungsbaumdiagramme (EBD)
 
-![Eslint status badge](https://github.com/Hochfrequenz/ebd.hochfrequenz.de/workflows/Linting/badge.svg)
-![Type-Checking status badge](https://github.com/Hochfrequenz/ebd.hochfrequenz.de/workflows/Type-Checking/badge.svg)
-![Prettier status badge](https://github.com/Hochfrequenz/ebd.hochfrequenz.de/workflows/Formatting/badge.svg)
+![Linting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/linting.yml/badge.svg)
+![Formatting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/formatting.yml/badge.svg)
+![Building status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/building.yml/badge.svg)
+
+Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31); [details](#-mcp-server))
 
 ### ⚙️ Setting up development environment
 
@@ -54,25 +56,28 @@ flowchart TD
     raw documents (PDF, docx)") -->|ebdamame 🫛
     & rebdhuhn 🐥| B("machine-readable-
     entscheidungsbaumdiagramme")
-    B -->|synced submodule 🔄| C("entscheidungsbaumdiagramm frontend 🌳")
-    C -->|Github Actions
-    trigger: PR created/updated| D("deployment preview")
-    C -->|Github Actions
-    trigger: PR merged
-    into main| E("ebd.stage.hochfrequenz.de")
-    C -->|Github Actions
-    trigger: release| F("ebd.hochfrequenz.de")
-    C -->|Github Actions
-    trigger: release published| G("ghcr.io/hochfrequenz/
+    B -->|synced submodules 🔄| C("entscheidungsbaumdiagramm frontend 🌳
+    + MCP server (mcp/)")
+    C -->|GitHub release vX.Y.Z| G("ghcr.io/hochfrequenz/
     entscheidungsbaumdiagramme 🐳")
-    G -->|compose stack in
+    C -->|GitHub release mcp-vX.Y.Z| M("ghcr.io/hochfrequenz/
+    entscheidungsbaumdiagramme-mcp 🐳")
+    G -->|stack ebd-stage in
+    hf-apps-collection| S("ebd-stage.hochfrequenz.app")
+    G -->|stack ebd in
     hf-apps-collection| H("ebd.hochfrequenz.app")
+    M -.->|/mcp, rolling out| S
+    M -.->|/mcp, rolling out| H
+    C -.->|legacy Azure Static Web App:
+    push to main| E("ebd.stage.hochfrequenz.de")
 ```
 
-> A GitHub **release** now produces two things: the Azure Static Web App deployment as before, and a
-> container image on GHCR that the self-hosted
-> [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform deploys. Both run
-> in parallel until the migration off Azure is finished.
+> The app runs as a container on the self-hosted
+> [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
+> `ebd-stage`); image updates are pull requests there. The old production hostname
+> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The Azure Static Web App workflows still
+> run until the migration off Azure is finished: PR previews, pushes to `main` to
+> `ebd.stage.hochfrequenz.de`, and releases to the old production Static Web App behind that redirect.
 
 ### 🔐 Auth0 authentication
 
@@ -96,8 +101,8 @@ To get past the landing page when navigating through the staging environment [`h
 ### 🐳 Container image
 
 This app is deployed as a container on the self-hosted
-[hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform, alongside its
-Azure Static Web App deployment.
+[hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform: stack `ebd`
+(`ebd.hochfrequenz.app`) and stack `ebd-stage` (`ebd-stage.hochfrequenz.app`).
 
 **Releases are cut by publishing a GitHub release**, not by pushing a bare tag. The release's
 _pre-release_ checkbox decides the channel: ticked means a staging image, unticked means production
@@ -108,7 +113,7 @@ deployment repo.
 Image: `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme`.
 
 ```sh
-$ git tag v1.2.3 && git push origin v1.2.3       # release
+$ gh release create v1.2.3 --generate-notes      # release (add --prerelease for staging)
 $ git submodule update --init --recursive        # needed before building locally
 $ docker build -t ebd .
 $ docker run --rm -p 8080:8080 \
