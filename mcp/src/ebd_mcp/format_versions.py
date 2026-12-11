@@ -71,8 +71,18 @@ class FormatVersions:
         """The format version in force on that day; it is an error if there is no EBD data for it."""
         format_version = self.in_force(day)
         if not self.has_data(format_version):
-            # (not "is in force": efoli gives its first/newest format version for days outside the range it knows)
-            reason = f"efoli resolves {day.isoformat()} to {format_version}, but no EBD data is loaded for it."
+            first = self.versions[0]
+            if day < first.valid_from:
+                # Do not name the format version efoli returns: for days before the range it knows (before
+                # 2021-04-01) efoli gives its first format version, which was not in force then. Neither is it
+                # known to be in force for days in efoli's range that precede the data.
+                reason = (
+                    f"No EBD data for {day.isoformat()}; the data starts with {first.format_version.value} "
+                    f"(valid from {first.valid_from.isoformat()})."
+                )
+            else:
+                # inside the range of the data efoli knows the day, so the format version is in force
+                reason = f"{format_version.value} is in force on {day.isoformat()}, but no EBD data is loaded for it."
             raise UnknownFormatVersionError(original, self._valid_values(), reason)
         return format_version
 

@@ -34,7 +34,8 @@ def test_only_format_versions_with_data_are_known() -> None:
     with pytest.raises(UnknownFormatVersionError) as exc:
         fvs.resolve("2026-05-01", TODAY)
     assert exc.value.valid_values == ["FV2304", "FV2610"]
-    assert "efoli resolves 2026-05-01 to FV2604, but no EBD data is loaded for it" in str(exc.value)
+    assert "FV2604 is in force on 2026-05-01, but no EBD data is loaded for it." in str(exc.value)
+    assert "efoli" not in str(exc.value)
     with pytest.raises(UnknownFormatVersionError):
         fvs.resolve("FV2604", TODAY)
 
@@ -44,8 +45,22 @@ def test_current_without_data_names_the_format_version_in_force() -> None:
     assert fvs.in_force(TODAY) == "FV2610"
     with pytest.raises(UnknownFormatVersionError) as exc:
         fvs.current(TODAY)
-    assert "efoli resolves 2026-12-01 to FV2610, but no EBD data is loaded for it" in str(exc.value)
+    assert "FV2610 is in force on 2026-12-01, but no EBD data is loaded for it." in str(exc.value)
+    assert "efoli" not in str(exc.value)
     assert "FV2304, FV2604" in str(exc.value)
+
+
+@pytest.mark.parametrize("day", ["2010-01-01", "2020-01-01", "2022-01-01", "2023-03-31"])
+def test_day_before_the_data_starts_names_no_format_version_in_force(fvs: FormatVersions, day: str) -> None:
+    # before 2021-04-01 efoli answers with its first format version (FV2104), which was not in force then;
+    # 2022-01-01 is inside efoli's range, but before the data starts
+    with pytest.raises(UnknownFormatVersionError) as exc:
+        fvs.resolve(day, TODAY)
+    message = str(exc.value)
+    assert f"No EBD data for {day}; the data starts with FV2304 (valid from 2023-04-01)." in message
+    assert "efoli" not in message
+    assert "FV2104" not in message
+    assert "Valid values: FV2304, " in message
 
 
 def test_latest_is_the_newest_format_version_with_data() -> None:
