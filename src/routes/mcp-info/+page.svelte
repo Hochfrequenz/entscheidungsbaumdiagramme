@@ -12,15 +12,6 @@
   // "ebd" on prod, "ebd-stage" on stage, so both can be registered side by side
   const serverName = onOwnHost ? window.location.hostname.split(".")[0] : "ebd";
   const claudeCodeCommand = `claude mcp add --transport http ${serverName} ${mcpUrl}`;
-
-  // what users can ask for, in their words; the tool names are for the AI client, not for them
-  const capabilities: string[] = [
-    "EBDs einer Formatversion auflisten oder zu einem Prüfidentifikator finden",
-    "in Prüffragen, Ergebnis-Codes und Hinweisen suchen",
-    "einen Entscheidungsbaum ganz oder Schritt für Schritt lesen",
-    "zeigen, wo ein Ergebnis-Code vorkommt und wie man dorthin kommt",
-    "prüfen, ob ein Ergebnis-Code dich in deiner Rolle treffen kann",
-  ];
 </script>
 
 <svelte:head>
@@ -40,8 +31,26 @@
       Die Entscheidungsbaumdiagramme stehen zusätzlich als
       <strong>MCP-Server</strong> (Model Context Protocol) bereit. Damit kannst du
       die EBD-Daten direkt in deinem KI-Assistenten, etwa Claude, abfragen, ohne diese
-      Website zu öffnen. Der Server ist nur lesend und wie diese Website kostenfrei
-      nutzbar. Du musst dich lediglich anmelden.
+      Website zu öffnen.
+    </p>
+
+    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
+      Was du damit tun kannst
+    </h3>
+    <p class="leading-relaxed mb-2">
+      Kurz gesagt: <strong
+        >alles, was auf dieser Website geht, geht auch per MCP</strong
+      >, nur eben direkt in deinem KI-Assistenten. Zum Beispiel:
+    </p>
+    <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
+      <li>EBDs per Prüfidentifikator oder Name finden,</li>
+      <li>einen Entscheidungsbaum Schritt für Schritt lesen,</li>
+      <li>nachsehen, wo ein Ergebnis-Code vorkommt,</li>
+      <li>prüfen, ob ein Ergebnis-Code dich in deiner Rolle treffen kann.</li>
+    </ul>
+    <p class="text-sm mt-2 opacity-70">
+      Der MCP-Server ist wie diese Website kostenfrei nutzbar. Du musst dich
+      lediglich anmelden.
     </p>
 
     <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
@@ -81,32 +90,6 @@
         </p>
       </li>
     </ul>
-
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
-      Was du damit tun kannst
-    </h3>
-    <p class="leading-relaxed mb-2">
-      Dein KI-Assistent kann damit zum Beispiel:
-    </p>
-    <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
-      {#each capabilities as capability}
-        <li>{capability}</li>
-      {/each}
-    </ul>
-    <p class="leading-relaxed mt-3">
-      Frag einfach, etwa: „Ich bin Einspeiser – welche Ablehnungsgründe von
-      E_0622 können mich treffen?“ Ohne Angabe gilt die heute gültige
-      Formatversion.
-    </p>
-
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
-      Weitere MCP-Server
-    </h3>
-    <p class="leading-relaxed">
-      AHB-Tabellen, Bedingungsbaum und Fristenkalender haben eigene MCP-Server.
-      Du erreichst die Apps über die Links unten auf der Seite; dort steht
-      jeweils, wie du sie einbindest.
-    </p>
 
     <div class="mt-8 pt-4 border-t-2 border-dashed border-primary">
       <a href="{base}/" class="text-sm hover:underline">
