@@ -158,7 +158,7 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 **Umgebungsvariablen je Umgebung**, anders als bei AHB-Tabellen (dort aus der `.env` des Hosts) fest in `compose.yaml` eingetragen: Keiner der Werte ist geheim, sie gehören ohnehin zur Umgebung, und ein fehlender `.env`-Eintrag soll nicht den ganzen Stack samt Web-Container blockieren.
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
-- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Ein falscher Wert führt zu 401.
+- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Er muss dem Identifier der Auth0-API entsprechen, sonst gibt es 401; weicht er von `MCP_RESOURCE` ab, startet der Server nicht.
 - `MCP_RESOURCE` = dieselbe URL (eine abweichende lehnt der Server beim Start ab). Der Default wäre ohnehin die Audience; explizit gesetzt wie bei AHB-Tabellen. Der Host-Guard und die Protected-Resource-Metadaten werden aus `MCP_RESOURCE` abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
 - `MCP_ENABLE` ist standardmäßig `true`; mit `MCP_ENABLE=false` in der `.env` des Hosts und anschließendem `docker compose up -d` des Stacks ist `/mcp` abgeschaltet (nur `/healthz` bleibt).
 - für Kollegen-SSO zusätzlich `MCP_ENTRA_TENANT_ID` = Hochfrequenz-Tenant-GUID und `MCP_ENTRA_AUDIENCE` = Client-ID der Entra-API-App der Umgebung (wie bei `ahb-tabellen`).
