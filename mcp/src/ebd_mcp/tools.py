@@ -383,7 +383,8 @@ def _same_question_key(question: str) -> str:
     and case count as the same question. Comparison signs (<, =, ≥, ...) are kept: 'Leistung < 0?' and
     'Leistung = 0?' stay different questions.
     """
-    text = " ".join(_PUNCTUATION.sub("", question).split())
+    # a space, not nothing: "1,5" and "15" or "A,B" and "AB" must stay apart
+    text = " ".join(_PUNCTUATION.sub(" ", question).split())
     return _AROUND_QUOTE.sub(r"\1", _AROUND_DASH_OR_SLASH.sub(r"\1", text)).casefold()
 
 
@@ -412,6 +413,8 @@ def _contradiction_hints(table: EbdTable, assume: dict[str, bool]) -> list[str]:
     One hint per question asked at several decision steps of the table whose assumed answers differ. No error: the
     groups rest on the question text only, and the same text may stand in different branches.
     """
+    if len(assume) <= 1:  # a contradiction needs two assumed steps
+        return []
     decisions = set(_decision_steps(table))
     rows = [(_step_key(r.step_number), r.description) for r in table.rows]
     hints = []
@@ -491,7 +494,11 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
                 error="step_unreachable",
                 message=f"Step {wanted} of {table.metadata.ebd_code} ({fv}) cannot be reached under the assumed "
                 "answers.",
-                hints=[what_if.hint(len(table.rows)), "candidates lists the steps reachable under these assumptions."],
+                hints=[
+                    what_if.hint(len(table.rows)),
+                    *_contradiction_hints(table, what_if.assume),
+                    "candidates lists the steps reachable under these assumptions.",
+                ],
                 candidates=[_step_key(r.step_number) for r in what_if.rows],
                 format_version=fv,
             )

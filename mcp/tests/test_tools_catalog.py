@@ -277,6 +277,13 @@ def test_same_question_key_ignores_punctuation_and_spaces_at_quotes(first: str, 
         ),
         pytest.param("Ist die Leistung > 0?", "Ist die Leistung ≤ 0?", id="greater-vs-at-most"),
         pytest.param("Ist die Marktlokation ruhend?", "Ist die Messlokation ruhend?", id="other-word"),
+        pytest.param("Ist der Wert 1,5 kW?", "Ist der Wert 15 kW?", id="decimal-comma"),
+        pytest.param(
+            "Ist Marktlokation,Messlokation gesetzt?",
+            "Ist MarktlokationMesslokation gesetzt?",
+            id="comma-between-words",
+        ),
+        pytest.param("Ist das Wort „Zitat“ gesetzt?", "Ist das Wort Zitat gesetzt?", id="quotes-kept"),
     ],
 )
 def test_same_question_key_keeps_comparison_signs_and_words(first: str, second: str) -> None:
@@ -284,6 +291,15 @@ def test_same_question_key_keeps_comparison_signs_and_words(first: str, second: 
 
 
 _CONTRADICTION = "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently"
+
+
+def test_contradiction_hint_in_step_unreachable_error(store: EbdStore) -> None:
+    resp = tools.get_ebd(
+        store, TODAY, "E_0622", "FV2610", view="step", step_number="50", assume={"10": False, "22": True, "28": False}
+    )
+    assert isinstance(resp, ToolError)
+    assert resp.error == "step_unreachable"
+    assert f"{_CONTRADICTION} (22=ja, 28=nein)." in resp.hints
 
 
 @pytest.mark.parametrize(
