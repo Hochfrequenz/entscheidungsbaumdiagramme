@@ -213,6 +213,17 @@ def test_feeder_cannot_get_a04(store: EbdStore) -> None:
     assert [(a.step_number, a.answer) for a in resp.assumed_answers] == [("10", "nein")]
 
 
+def test_contradicting_assumptions_for_the_same_question_get_a_hint(store: EbdStore) -> None:
+    """22 and 28 ask the same question: answering them differently is reported, but still computed."""
+    resp = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", ["A04"], {"22": True, "28": False}, "FV2610"))
+    assert (
+        "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently (22=ja, 28=nein)."
+    ) in resp.hints
+    assert [(a.step_number, a.answer) for a in resp.assumed_answers] == [("22", "ja"), ("28", "nein")]
+    alike = _ok(tools.explain_ebd_outcomes(store, TODAY, "E_0622", ["A04"], {"22": True, "28": True}, "FV2610"))
+    assert not any(h.startswith("Contradicting assumptions") for h in alike.hints)
+
+
 def test_busy_becomes_tool_error(store: EbdStore, monkeypatch: pytest.MonkeyPatch) -> None:
     def busy(*_args: object, **_kwargs: object) -> None:
         raise outcomes.BusyError
