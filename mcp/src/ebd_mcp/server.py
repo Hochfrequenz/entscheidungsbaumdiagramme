@@ -99,7 +99,7 @@ _FV_RULE = (
 )
 _CERTAIN_STEPS_HINT = (
     "certain_steps: Schritte auf jedem Weg zum Code; answers = Antworten, die dort zum Code führen können "
-    "(eine = steht fest, beide = beide möglich, [] = Schritt ohne Ja/Nein-Entscheidung). "
+    "(eine = steht fest, beide = beide möglich, [] = Schritt ohne Ja/Nein-Entscheidung)."
 )
 # input limits; they end up in the JSON schema, so FastMCP rejects bad values before a tool runs
 _MAX_CODE_LENGTH = 10  # EBD code, result code, step number, format version (an ISO date has 10 characters)
@@ -352,7 +352,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             "assumed_answers, unreachable_steps (nur Nummern), Prüffragen einmal in questions (Schrittnummer → "
             "Frage). "
             + _CERTAIN_STEPS_HINT
-            + "Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
+            + " Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
             + _FV_RULE
         ),
     )
