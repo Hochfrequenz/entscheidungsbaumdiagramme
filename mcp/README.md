@@ -155,12 +155,12 @@ Host(`ebd.hochfrequenz.app`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPref
 ``PathPrefix(`/mcp`)`` wäre zu breit: es ist ein reines String-Präfix und würde auch `/mcp-info` (Seite des Web-Containers) auf den MCP-Container routen. `/mcp-info` muss auf dem Web-Container bleiben. Ziel ist der MCP-Container auf Port 8000. Für Stage analog mit `ebd-stage.hochfrequenz.app`.
 Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHostHeader`), weil der Host-Guard darauf prüft.
 
-**Umgebungsvariablen je Umgebung** (wie bei AHB-Tabellen, in `compose.yaml` fest eingetragen statt in der `.env` des Hosts, weil keiner der Werte geheim ist und sie ohnehin zur Umgebung gehören):
+**Umgebungsvariablen je Umgebung**, anders als bei AHB-Tabellen (dort aus der `.env` des Hosts) fest in `compose.yaml` eingetragen: Keiner der Werte ist geheim, sie gehören ohnehin zur Umgebung, und ein fehlender `.env`-Eintrag soll nicht den ganzen Stack samt Web-Container blockieren.
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
-- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
-- `MCP_RESOURCE` = dieselbe URL, explizit gesetzt wie bei AHB-Tabellen (MCP-Clients lehnen Resource-Metadaten eines anderen Origins ab).
-- `MCP_ENABLE` ist standardmäßig `true`; `MCP_ENABLE=false` in der `.env` des Hosts schaltet `/mcp` ab (nur `/healthz` bleibt).
+- `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Ein falscher Wert führt zu 401.
+- `MCP_RESOURCE` = dieselbe URL. Der Default wäre ohnehin die Audience; explizit gesetzt wie bei AHB-Tabellen. Der Host-Guard und die Protected-Resource-Metadaten werden aus `MCP_RESOURCE` abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+- `MCP_ENABLE` ist standardmäßig `true`; `MCP_ENABLE=false` in der `.env` des Hosts und danach `docker compose up -d` des Stacks schaltet `/mcp` ab (nur `/healthz` bleibt).
 - für Kollegen-SSO zusätzlich `MCP_ENTRA_TENANT_ID` = Hochfrequenz-Tenant-GUID und `MCP_ENTRA_AUDIENCE` = Client-ID der Entra-API-App der Umgebung (wie bei `ahb-tabellen`).
 
 **Hinweis:** Deployments ohne Auth-Variablen starten nicht, außer mit `MCP_AUTH_DISABLED=true`.

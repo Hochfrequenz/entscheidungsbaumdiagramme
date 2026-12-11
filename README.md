@@ -4,7 +4,7 @@
 ![Formatting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/formatting.yml/badge.svg)
 ![Building status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/building.yml/badge.svg)
 
-Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` ([details](#-mcp-server))
+Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#27](https://github.com/Hochfrequenz/hf-apps-collection/pull/27) / [#29](https://github.com/Hochfrequenz/hf-apps-collection/pull/29); [details](#-mcp-server))
 
 ### ⚙️ Setting up development environment
 
@@ -66,15 +66,15 @@ flowchart TD
     hf-apps-collection| S("ebd-stage.hochfrequenz.app")
     G -->|stack ebd in
     hf-apps-collection| H("ebd.hochfrequenz.app")
-    M -->|/mcp| S
-    M -->|/mcp| H
-    C -.->|legacy: Azure Static Web App,
-    PR previews and push to main| E("ebd.stage.hochfrequenz.de")
+    M -.->|/mcp, rolling out| S
+    M -.->|/mcp, rolling out| H
+    C -.->|legacy Azure Static Web App:
+    push to main| E("ebd.stage.hochfrequenz.de")
 ```
 
 > The app runs as a container on the self-hosted
 > [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
-> `ebd-stage`), where tag and digest are pinned by a pull request. The old production hostname
+> `ebd-stage`); image updates are pull requests there. The old production hostname
 > `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The Azure Static Web App workflows still
 > run until the migration off Azure is finished: PR previews, pushes to `main` to
 > `ebd.stage.hochfrequenz.de`, and releases to the old production Static Web App behind that redirect.
@@ -113,7 +113,7 @@ deployment repo.
 Image: `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme`.
 
 ```sh
-$ git tag v1.2.3 && git push origin v1.2.3       # release
+$ gh release create v1.2.3 --generate-notes      # release (add --prerelease for staging)
 $ git submodule update --init --recursive        # needed before building locally
 $ docker build -t ebd .
 $ docker run --rm -p 8080:8080 \
