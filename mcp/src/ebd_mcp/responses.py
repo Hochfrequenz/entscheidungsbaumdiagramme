@@ -159,7 +159,11 @@ class StepAnswer(_Model):
 
 
 class CertainStep(_Model):
-    """A step that every route to the outcome passes, with the answers given there (question: questions map)."""
+    """A step that lies on every route to the outcome (question: questions map).
+
+    ``answers`` are the answers that can lead to the outcome from there: one answer = it is fixed, both = either
+    answer is possible, ``[]`` = a step without a yes/no decision.
+    """
 
     step_number: str
     answers: list[Literal["ja", "nein"]]

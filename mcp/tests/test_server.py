@@ -177,6 +177,9 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
     assert "get_ahb" in (tools["find_ebds_by_pruefidentifikator"].description or "")
     assert '"10": false' in (tools["explain_ebd_outcomes"].description or "")
     assert "view=questions" in (tools["get_ebd"].description or "")
+    for name in ("explain_ebd_outcomes", "get_result_code"):
+        assert "certain_steps" in (tools[name].description or ""), name
+        assert "[] = Schritt ohne Ja/Nein-Entscheidung" in (tools[name].description or ""), name
 
 
 def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
