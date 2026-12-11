@@ -1,6 +1,9 @@
-"""Tests for the FastMCP server: tool registration, settings, Auth0 resource-server auth, health route."""
+"""Tests for the FastMCP server: tool registration, settings, Auth0/Entra resource-server auth, health route."""
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import time
@@ -12,6 +15,7 @@ import fastmcp
 import fastmcp.exceptions
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastmcp import Client, FastMCP
 from fastmcp.client.client import CallToolResult
@@ -27,6 +31,10 @@ from ebd_mcp.store import EbdStore
 _ISSUER = "https://auth.example/"
 _AUDIENCE = "https://ebd.test/mcp"
 _KID = "test-key"
+_ENTRA_TENANT = "1a2b3c4d-2222-3333-4444-5555aaaabbbb"  # with letters: Entra writes them in lower case
+_ENTRA_TENANT_UPPER = _ENTRA_TENANT.upper()
+_ENTRA_ISSUER = f"https://login.microsoftonline.com/{_ENTRA_TENANT}/v2.0"
+_ENTRA_AUDIENCE = "9999eeee-8888-7777-6666-555555555555"  # client id of the API app (v2 access tokens)
 _MCP_HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
 _INITIALIZE = {
     "jsonrpc": "2.0",
@@ -44,6 +52,9 @@ def _clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in (
         "MCP_AUTH0_ISSUER_BASE_URL",
         "MCP_AUTH0_AUDIENCE",
+        "MCP_ENTRA_TENANT_ID",
+        "MCP_ENTRA_AUDIENCE",
+        "MCP_ENTRA_ISSUER",
         "MCP_RESOURCE",
         "MCP_ENABLE",
         "MCP_AUTH_DISABLED",
@@ -69,22 +80,44 @@ def auth_env(monkeypatch: pytest.MonkeyPatch, fixture_data_dir: Path) -> None:
     monkeypatch.setenv("MCP_AUTH0_AUDIENCE", _AUDIENCE)
 
 
+@pytest.fixture
+def dual_auth_env(auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    """Auth0 and Entra together, as in the deployment for customers and colleagues"""
+    monkeypatch.setenv("MCP_ENTRA_TENANT_ID", _ENTRA_TENANT)
+    monkeypatch.setenv("MCP_ENTRA_AUDIENCE", _ENTRA_AUDIENCE)
+
+
 @pytest.fixture(scope="module")
 def private_key() -> rsa.RSAPrivateKey:
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
+@pytest.fixture(scope="module")
+def entra_key() -> rsa.RSAPrivateKey:
+    """Entra's signing key: a different key than Auth0's, so a token is only valid with its own issuer's JWKS"""
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def _public_jwk(key: rsa.RSAPrivateKey) -> dict[str, Any]:
+    public_jwk: dict[str, Any] = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+    public_jwk.update({"kid": _KID, "use": "sig", "alg": "RS256"})  # same kid on purpose: only the key differs
+    return public_jwk
+
+
 @pytest.fixture
-def jwks(monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey) -> list[str]:
-    """Serve a JWKS with our public key instead of fetching it from Auth0; records the requested URIs."""
-    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
-    public_jwk.update({"kid": _KID, "use": "sig", "alg": "RS256"})
+def jwks(monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey, entra_key: rsa.RSAPrivateKey) -> list[str]:
+    """
+    Serve each issuer's JWKS instead of fetching it: ``private_key`` for Auth0, ``entra_key`` for Entra.
+
+    Records the requested URIs.
+    """
     fetched: list[str] = []
 
     async def fake_fetch(self: JWTVerifier) -> dict[str, Any]:
         assert self.jwks_uri is not None
         fetched.append(self.jwks_uri)
-        return {"keys": [public_jwk]}
+        key = entra_key if self.jwks_uri.startswith("https://login.microsoftonline.com/") else private_key
+        return {"keys": [_public_jwk(key)]}
 
     monkeypatch.setattr(JWTVerifier, "_fetch_jwks", fake_fetch)
     return fetched
@@ -93,6 +126,7 @@ def jwks(monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey) -> lis
 def _token(private_key: rsa.RSAPrivateKey, **overrides: Any) -> str:
     now = int(time.time())
     claims = {"iss": _ISSUER, "aud": _AUDIENCE, "sub": "tester", "iat": now, "exp": now + 3600, **overrides}
+    claims = {name: value for name, value in claims.items() if value is not None}  # None removes a claim
     return jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": _KID})
 
 
@@ -105,6 +139,17 @@ def mcp_no_auth(no_auth_env: None, fixture_data_dir: Path) -> FastMCP:  # noqa: 
 def auth_client(auth_env: None) -> Iterator[TestClient]:  # noqa: ARG001
     with TestClient(create_app(), base_url="https://ebd.test") as client:
         yield client
+
+
+@pytest.fixture
+def dual_auth_client(dual_auth_env: None) -> Iterator[TestClient]:  # noqa: ARG001
+    with TestClient(create_app(), base_url="https://ebd.test") as client:
+        yield client
+
+
+def _entra_token(private_key: rsa.RSAPrivateKey, **overrides: Any) -> str:
+    claims = {"iss": _ENTRA_ISSUER, "aud": _ENTRA_AUDIENCE, "tid": _ENTRA_TENANT, "scp": "mcp.read", **overrides}
+    return _token(private_key, **claims)
 
 
 # --- tool registration -------------------------------------------------------------------------------------------
@@ -437,6 +482,8 @@ def test_missing_auth_config_raises(monkeypatch: pytest.MonkeyPatch) -> None:
         McpSettings()
     assert "MCP_AUTH0_ISSUER_BASE_URL" in str(exc_info.value)
     assert "MCP_AUTH0_AUDIENCE" in str(exc_info.value)
+    assert "MCP_ENTRA_TENANT_ID" in str(exc_info.value)
+    assert "MCP_ENTRA_AUDIENCE" in str(exc_info.value)
     assert "MCP_AUTH_DISABLED=true" in str(exc_info.value)
 
 
@@ -455,8 +502,10 @@ def test_auth_enabled_when_issuer_and_audience_set(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
     settings = McpSettings()
     assert settings.auth_enabled is True
-    assert settings.issuer == "https://auth.hochfrequenz.de/"
-    assert settings.jwks_uri == "https://auth.hochfrequenz.de/.well-known/jwks.json"
+    [provider] = settings.auth_providers
+    assert provider.kind == "auth0"
+    assert provider.issuer == "https://auth.hochfrequenz.de/"
+    assert provider.jwks_uri == "https://auth.hochfrequenz.de/.well-known/jwks.json"
     assert settings.base_url == "https://ebd.hochfrequenz.app"
     assert settings.resource_uri == "https://ebd.hochfrequenz.app/mcp"
 
@@ -465,7 +514,7 @@ def test_issuer_is_normalized_with_trailing_slash(monkeypatch: pytest.MonkeyPatc
     _clear_env(monkeypatch)
     monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de")
     monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp")
-    assert McpSettings().issuer == "https://auth.hochfrequenz.de/"
+    assert McpSettings().auth_providers[0].issuer == "https://auth.hochfrequenz.de/"
 
 
 def test_partial_auth_config_raises(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -479,6 +528,244 @@ def test_audience_must_end_in_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_env(monkeypatch)
     monkeypatch.setenv("MCP_AUTH0_ISSUER_BASE_URL", "https://auth.hochfrequenz.de/")
     monkeypatch.setenv("MCP_AUTH0_AUDIENCE", "https://ebd.hochfrequenz.app/mcp/")  # trailing slash
+    with pytest.raises(ValueError, match="ending in exactly '/mcp'"):
+        McpSettings()
+
+
+# --- settings: Microsoft Entra ID ----------------------------------------------------------------------------------
+
+
+def _set_entra(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_entra_and_auth0_together(dual_auth_env: None) -> None:  # noqa: ARG001
+    settings = McpSettings()
+    assert [p.kind for p in settings.auth_providers] == ["auth0", "entra"]
+    entra = settings.auth_providers[1]
+    assert entra.issuer == _ENTRA_ISSUER
+    assert entra.jwks_uri == f"https://login.microsoftonline.com/{_ENTRA_TENANT}/discovery/v2.0/keys"
+    assert entra.audience == _ENTRA_AUDIENCE
+    assert settings.resource_uri == _AUDIENCE  # the Auth0 audience, the Entra one is no URL
+
+
+def test_entra_only_needs_mcp_resource(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    with pytest.raises(ValueError, match="MCP_RESOURCE must be set"):
+        McpSettings()
+    monkeypatch.setenv("MCP_RESOURCE", "https://ebd.hochfrequenz.app/mcp")
+    settings = McpSettings()
+    assert [p.kind for p in settings.auth_providers] == ["entra"]
+    assert settings.base_url == "https://ebd.hochfrequenz.app"
+
+
+@pytest.mark.parametrize(
+    "audience",
+    [
+        pytest.param("api://ebd-mcp", id="api-uri"),
+        pytest.param(f"{_ENTRA_AUDIENCE},{_ENTRA_TENANT}", id="list"),
+        pytest.param("https://ebd.hochfrequenz.app/mcp", id="url"),
+    ],
+)
+def test_entra_audience_must_be_the_client_id_guid(monkeypatch: pytest.MonkeyPatch, audience: str) -> None:
+    """v2 access tokens always carry the API app's client id as `aud`; anything else would 401 every token"""
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=audience)
+    with pytest.raises(ValueError, match="client-id GUID"):
+        McpSettings()
+
+
+def test_entra_audience_is_normalized_to_lower_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE.upper())
+    [entra] = McpSettings().auth_providers
+    assert entra.audience == _ENTRA_AUDIENCE
+
+
+def test_mcp_resource_must_equal_the_auth0_audience(auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_RESOURCE", "https://other.test/mcp")
+    with pytest.raises(ValueError, match="must equal MCP_AUTH0_AUDIENCE"):
+        McpSettings()
+
+
+def test_mcp_resource_equal_to_the_auth0_audience_is_fine(auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)  # as the hf-apps-collection stacks set it
+    assert McpSettings().resource_uri == _AUDIENCE
+
+
+def test_entra_issuer_host_is_normalized(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    issuer = f"https://LOGIN.microsoftonline.com/{_ENTRA_TENANT}/v2.0"
+    _set_entra(monkeypatch, MCP_ENTRA_ISSUER=issuer, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    assert McpSettings().entra_issuer == _ENTRA_ISSUER
+
+
+def test_entra_issuer_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", "https://ebd.hochfrequenz.app/mcp")
+    _set_entra(monkeypatch, MCP_ENTRA_ISSUER=_ENTRA_ISSUER + "/", MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    [entra] = McpSettings().auth_providers
+    assert entra.issuer == _ENTRA_ISSUER
+    assert entra.jwks_uri == f"https://login.microsoftonline.com/{_ENTRA_TENANT}/discovery/v2.0/keys"
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        pytest.param({"MCP_ENTRA_TENANT_ID": _ENTRA_TENANT}, id="tenant-only"),
+        pytest.param({"MCP_ENTRA_AUDIENCE": _ENTRA_AUDIENCE}, id="audience-only"),
+        pytest.param({"MCP_ENTRA_ISSUER": _ENTRA_ISSUER}, id="issuer-only"),
+    ],
+)
+def test_partial_entra_config_raises(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", "https://ebd.hochfrequenz.app/mcp")
+    _set_entra(monkeypatch, **env)
+    with pytest.raises(ValueError, match="Entra auth is partially configured"):
+        McpSettings()
+
+
+def test_partial_entra_config_raises_next_to_complete_auth0(auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_ENTRA_TENANT_ID", _ENTRA_TENANT)
+    with pytest.raises(ValueError, match="Entra auth is partially configured"):
+        create_app()
+
+
+def test_entra_and_auth_disabled_is_contradictory(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    with pytest.raises(ValueError, match="MCP_AUTH_DISABLED=true"):
+        McpSettings()
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        pytest.param({"MCP_ENTRA_TENANT_ID": "hochfrequenz.de"}, "tenant GUID", id="domain-as-tenant"),
+        pytest.param({"MCP_ENTRA_ISSUER": f"https://sts.windows.net/{_ENTRA_TENANT}/"}, "v2.0 issuer", id="v1-issuer"),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": f"http://login.microsoftonline.com/{_ENTRA_TENANT}/v2.0"}, "v2.0 issuer", id="http"
+        ),
+        pytest.param({"MCP_ENTRA_ISSUER": "https:///v2.0"}, "v2.0 issuer", id="no-host"),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": f"https://login.microsoftonline.com/{_ENTRA_TENANT}/v2.0?x=/v2.0"},
+            "v2.0 issuer",
+            id="query",
+        ),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": "https://login.microsoftonline.com/hochfrequenz.de/v2.0"}, "v2.0 issuer", id="no-guid"
+        ),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": f"https://login.microsoftonline.com/x/{_ENTRA_TENANT}/v2.0"},
+            "v2.0 issuer",
+            id="extra-path",
+        ),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": f"https://user@login.microsoftonline.com/{_ENTRA_TENANT}/v2.0"},
+            "v2.0 issuer",
+            id="userinfo",
+        ),
+        pytest.param(
+            {"MCP_ENTRA_ISSUER": f"https://login.microsoftonline.com:8443/{_ENTRA_TENANT}/v2.0"},
+            "v2.0 issuer",
+            id="port",
+        ),
+    ],
+)
+def test_invalid_entra_config_raises(monkeypatch: pytest.MonkeyPatch, env: dict[str, str], message: str) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", "https://ebd.hochfrequenz.app/mcp")
+    _set_entra(monkeypatch, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE, **env)
+    with pytest.raises(ValueError, match=message):
+        McpSettings()
+
+
+def test_entra_tenant_guid_is_normalized_to_lower_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Entra writes the tenant GUID in lower case into `iss`; an upper-case config must still match."""
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=f" {_ENTRA_TENANT_UPPER} ", MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    [entra] = McpSettings().auth_providers
+    assert entra.issuer == _ENTRA_ISSUER
+
+
+def test_entra_issuer_override_guid_is_normalized(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    issuer = f"https://login.microsoftonline.com/{_ENTRA_TENANT_UPPER}/v2.0"
+    _set_entra(monkeypatch, MCP_ENTRA_ISSUER=issuer, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    assert McpSettings().entra_issuer == _ENTRA_ISSUER
+
+
+def test_entra_tenant_and_matching_issuer_are_fine(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(
+        monkeypatch,
+        MCP_ENTRA_TENANT_ID=_ENTRA_TENANT_UPPER,
+        MCP_ENTRA_ISSUER=_ENTRA_ISSUER + "/",
+        MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE,
+    )
+    assert McpSettings().entra_issuer == _ENTRA_ISSUER
+
+
+def test_entra_tenant_and_issuer_must_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(
+        monkeypatch,
+        MCP_ENTRA_TENANT_ID=_ENTRA_TENANT,
+        MCP_ENTRA_ISSUER="https://login.microsoftonline.com/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/v2.0",
+        MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE,
+    )
+    with pytest.raises(ValueError, match="name different tenants"):
+        McpSettings()
+
+
+def test_empty_mcp_resource_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", "")
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    with pytest.raises(ValueError, match="MCP_RESOURCE must be set"):
+        McpSettings()
+
+
+def test_values_are_stripped(auth_env: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ARG001
+    monkeypatch.setenv("MCP_AUTH0_AUDIENCE", f" {_AUDIENCE}\n")
+    monkeypatch.setenv("MCP_ENTRA_TENANT_ID", _ENTRA_TENANT)
+    monkeypatch.setenv("MCP_ENTRA_AUDIENCE", f"  {_ENTRA_AUDIENCE} ")
+    auth0, entra = McpSettings().auth_providers
+    assert auth0.audience == _AUDIENCE
+    assert entra.audience == _ENTRA_AUDIENCE
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        pytest.param("ebd.hochfrequenz.app/mcp", id="no-scheme"),
+        pytest.param("ftp://ebd.hochfrequenz.app/mcp", id="ftp"),
+        pytest.param("https:///mcp", id="no-host"),
+        pytest.param("https://ebd.hochfrequenz.app/mcp?x=1", id="query"),
+    ],
+)
+def test_mcp_resource_must_be_an_http_url(monkeypatch: pytest.MonkeyPatch, resource: str) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", resource)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    with pytest.raises(ValueError, match="must be an http\\(s\\) URL"):
+        McpSettings()
+
+
+def test_mcp_resource_must_end_in_mcp_for_entra_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("MCP_RESOURCE", "https://ebd.hochfrequenz.app/")
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
     with pytest.raises(ValueError, match="ending in exactly '/mcp'"):
         McpSettings()
 
@@ -574,6 +861,8 @@ def test_valid_token_is_accepted(auth_client: TestClient, jwks: list[str], priva
         pytest.param({"exp": int(time.time()) - 60}, id="expired"),
         pytest.param({"aud": "https://other.test/mcp"}, id="wrong-audience"),
         pytest.param({"iss": "https://evil.example/"}, id="wrong-issuer"),
+        pytest.param({"exp": None}, id="no-exp"),
+        pytest.param({"nbf": int(time.time()) + 3600}, id="not-yet-valid"),
     ],
 )
 def test_invalid_token_is_401(
@@ -594,6 +883,163 @@ def test_token_signed_with_foreign_key_is_401(
     forged = _token(rsa.generate_private_key(public_exponent=65537, key_size=2048))
     headers = {**_MCP_HEADERS, "authorization": f"Bearer {forged}"}
     assert auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+
+
+# --- HTTP app: Auth0 and Entra -------------------------------------------------------------------------------------
+
+
+def test_protected_resource_metadata_lists_both_issuers(dual_auth_client: TestClient) -> None:
+    body = dual_auth_client.get("/.well-known/oauth-protected-resource/mcp").json()
+    assert body["authorization_servers"] == [_ISSUER, _ENTRA_ISSUER]
+    assert body["resource"] == _AUDIENCE
+
+
+def test_entra_and_auth0_tokens_are_accepted(
+    dual_auth_client: TestClient, jwks: list[str], private_key: rsa.RSAPrivateKey, entra_key: rsa.RSAPrivateKey
+) -> None:
+    for token in (_entra_token(entra_key), _token(private_key)):
+        headers = {**_MCP_HEADERS, "authorization": f"Bearer {token}"}
+        response = dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE)
+        assert response.status_code == 200, response.text
+    # each token is checked against the keys of its own issuer
+    assert jwks == [
+        f"https://login.microsoftonline.com/{_ENTRA_TENANT}/discovery/v2.0/keys",
+        "https://auth.example/.well-known/jwks.json",
+    ]
+
+
+def test_entra_only_deployment_accepts_entra_token(
+    monkeypatch: pytest.MonkeyPatch,
+    fixture_data_dir: Path,
+    jwks: list[str],  # noqa: ARG001
+    private_key: rsa.RSAPrivateKey,
+    entra_key: rsa.RSAPrivateKey,
+) -> None:
+    _clear_env(monkeypatch)
+    monkeypatch.setenv("EBD_DATA_DIR", str(fixture_data_dir))
+    monkeypatch.setenv("MCP_RESOURCE", _AUDIENCE)
+    _set_entra(monkeypatch, MCP_ENTRA_TENANT_ID=_ENTRA_TENANT, MCP_ENTRA_AUDIENCE=_ENTRA_AUDIENCE)
+    with TestClient(create_app(), base_url="https://ebd.test") as client:
+        assert client.get("/.well-known/oauth-protected-resource/mcp").json()["authorization_servers"] == [
+            _ENTRA_ISSUER
+        ]
+        auth0 = {**_MCP_HEADERS, "authorization": f"Bearer {_token(private_key)}"}
+        assert client.post("/mcp", headers=auth0, json=_INITIALIZE).status_code == 401  # Auth0 is not configured
+        entra = {**_MCP_HEADERS, "authorization": f"Bearer {_entra_token(entra_key)}"}
+        assert client.post("/mcp", headers=entra, json=_INITIALIZE).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"exp": int(time.time()) - 60}, id="expired"),
+        pytest.param({"aud": "00000003-0000-0000-c000-000000000000"}, id="wrong-audience"),  # e.g. a Graph token
+        pytest.param(
+            {"iss": "https://login.microsoftonline.com/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/v2.0"}, id="wrong-tenant"
+        ),
+        pytest.param({"aud": _AUDIENCE}, id="auth0-audience-in-entra-token"),
+        pytest.param({"iss": f"https://sts.windows.net/{_ENTRA_TENANT}/"}, id="v1-token"),
+        pytest.param({"exp": None}, id="no-exp"),
+        pytest.param({"nbf": int(time.time()) + 3600}, id="not-yet-valid"),
+    ],
+)
+def test_invalid_entra_token_is_401(
+    dual_auth_client: TestClient,
+    jwks: list[str],  # noqa: ARG001
+    entra_key: rsa.RSAPrivateKey,
+    overrides: dict[str, Any],
+) -> None:
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {_entra_token(entra_key, **overrides)}"}
+    response = dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE)
+    assert response.status_code == 401
+    assert 'error="invalid_token"' in response.headers["www-authenticate"]
+    assert "resource_metadata=" in response.headers["www-authenticate"]
+
+
+def test_entra_token_signed_with_foreign_key_is_401(
+    dual_auth_client: TestClient,
+    jwks: list[str],  # noqa: ARG001
+) -> None:
+    forged = _entra_token(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {forged}"}
+    assert dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+
+
+def test_token_signed_with_the_other_issuers_key_is_401(
+    dual_auth_client: TestClient,
+    jwks: list[str],
+    private_key: rsa.RSAPrivateKey,
+    entra_key: rsa.RSAPrivateKey,
+) -> None:
+    """An Entra token signed with Auth0's key (and vice versa) must not pass: each issuer has its own keys."""
+    for token in (_entra_token(private_key), _token(entra_key)):
+        headers = {**_MCP_HEADERS, "authorization": f"Bearer {token}"}
+        assert dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+    assert jwks == [  # each checked against the JWKS its `iss` names
+        f"https://login.microsoftonline.com/{_ENTRA_TENANT}/discovery/v2.0/keys",
+        "https://auth.example/.well-known/jwks.json",
+    ]
+
+
+def _unsigned_or_hmac_token(claims: dict[str, Any], alg: str, secret: bytes) -> str:
+    """a token with `alg` none (empty signature) or HS256 keyed with ``secret``, built by hand"""
+
+    def b64(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+    signing_input = (
+        f"{b64(json.dumps({'alg': alg, 'typ': 'JWT', 'kid': _KID}).encode())}.{b64(json.dumps(claims).encode())}"
+    )
+    signature = b"" if alg == "none" else hmac.new(secret, signing_input.encode(), hashlib.sha256).digest()
+    return f"{signing_input}.{b64(signature)}"
+
+
+@pytest.mark.parametrize("case", ["auth0-none", "auth0-HS256", "entra-none", "entra-HS256"])
+def test_algorithm_confusion_is_401(
+    dual_auth_client: TestClient,
+    jwks: list[str],  # noqa: ARG001
+    private_key: rsa.RSAPrivateKey,
+    entra_key: rsa.RSAPrivateKey,
+    case: str,
+) -> None:
+    """`alg: none`, and HS256 keyed with the issuer's public key (as served in its JWKS), must not pass"""
+    kind, alg = case.split("-")
+    now = int(time.time())
+    issuer, audience, key = (
+        (_ENTRA_ISSUER, _ENTRA_AUDIENCE, entra_key) if kind == "entra" else (_ISSUER, _AUDIENCE, private_key)
+    )
+    claims = {"iss": issuer, "aud": audience, "sub": "attacker", "iat": now, "exp": now + 3600}
+    public_pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {_unsigned_or_hmac_token(claims, alg, public_pem)}"}
+    assert dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+
+
+def test_unknown_issuer_is_logged_truncated(
+    dual_auth_client: TestClient, private_key: rsa.RSAPrivateKey, caplog: pytest.LogCaptureFixture
+) -> None:
+    long_issuer = "https://evil.example/" + "x" * 5000
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {_token(private_key, iss=long_issuer)}"}
+    with caplog.at_level(logging.DEBUG, logger="ebd_mcp.auth"):
+        assert dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
+    [record] = [r for r in caplog.records if r.name == "ebd_mcp.auth" and "unknown issuer" in r.getMessage()]
+    assert record.levelno == logging.DEBUG
+    assert len(record.getMessage()) < 200
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        pytest.param("not-a-jwt", id="no-jwt"),
+        pytest.param("a.%%%.c", id="bad-base64"),
+        pytest.param("e30.WyJpc3MiXQ.c", id="payload-is-no-object"),  # payload ["iss"]
+        pytest.param("e30.eyJpc3MiOiAxfQ.c", id="iss-is-no-string"),  # payload {"iss": 1}
+    ],
+)
+def test_malformed_token_is_401(dual_auth_client: TestClient, token: str) -> None:
+    headers = {**_MCP_HEADERS, "authorization": f"Bearer {token}"}
+    assert dual_auth_client.post("/mcp", headers=headers, json=_INITIALIZE).status_code == 401
 
 
 def test_create_app_fails_if_host_guard_wrapped_no_mcp_route(

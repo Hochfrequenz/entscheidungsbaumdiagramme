@@ -2,7 +2,7 @@
 
 Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenlesbaren Entscheidungsbaumdiagramme (EBD) des BDEW.
 Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
-Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per Auth0 (OAuth 2.1 Resource Server, wie `ahbicht-functions`).
+Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per OAuth 2.1 (Resource Server) mit Auth0 für Kunden und/oder Microsoft Entra ID für Kollegen (Hochfrequenz-SSO), wie `ahb-tabellen`.
 
 Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt wie die ganze Website eine Anmeldung voraus).
 
@@ -47,24 +47,42 @@ Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlererge
 
 Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung egal). Siehe `src/ebd_mcp/settings.py`.
 
-| Variable                    | Bedeutung                                                                                                            | Default      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                                  | -            |
-| `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -            |
-| `MCP_AUTH_DISABLED`         | `true`: `/mcp` ohne Authentifizierung (nur lokal; zusammen mit der Auth0-Konfiguration ein Fehler)                   | `false`      |
-| `MCP_RESOURCE`              | RFC-9728-Resource-Wert                                                                                               | Audience     |
-| `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`       |
-| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`FVxxxx/E_xxxx.json`; welche Formatversionen es gibt, weiß efoli)       | `/app/data`  |
-| `EBD_DATA_COMMIT`           | Commit der Daten; Provenienz in jeder Tool-Antwort (`source.data_commit`) und in `/healthz` (im Image per Build-Arg) | leer         |
-| `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer         |
-| `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion |
+| Variable                    | Bedeutung                                                                                                            | Default        |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `MCP_AUTH0_ISSUER_BASE_URL` | Auth0-Tenant, z. B. `https://auth.hochfrequenz.de/`                                                                  | -              |
+| `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -              |
+| `MCP_ENTRA_TENANT_ID`       | Entra-Tenant-GUID; daraus der Issuer `https://login.microsoftonline.com/<tenant>/v2.0`                               | -              |
+| `MCP_ENTRA_AUDIENCE`        | `aud` der Entra-Access-Tokens: Client-ID (GUID) der API-App-Registrierung, nicht die `api://`-URI                    | -              |
+| `MCP_ENTRA_ISSUER`          | optional: Issuer statt des aus der Tenant-ID abgeleiteten, genau `https://<host>/<Tenant-GUID>/v2.0`                 | abgeleitet     |
+| `MCP_AUTH_DISABLED`         | `true`: `/mcp` ohne Authentifizierung (nur lokal; zusammen mit einer Auth0- oder Entra-Konfiguration ein Fehler)     | `false`        |
+| `MCP_RESOURCE`              | RFC-9728-Resource-Wert = kanonische MCP-URL (Pfad exakt `/mcp`); Pflicht, wenn nur Entra konfiguriert ist            | Auth0-Audience |
+| `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`         |
+| `EBD_DATA_DIR`              | Verzeichnis der maschinenlesbaren EBD-Daten (`FVxxxx/E_xxxx.json`; welche Formatversionen es gibt, weiß efoli)       | `/app/data`    |
+| `EBD_DATA_COMMIT`           | Commit der Daten; Provenienz in jeder Tool-Antwort (`source.data_commit`) und in `/healthz` (im Image per Build-Arg) | leer           |
+| `EBD_DATA_DATE`             | Datum der Daten; Provenienz in jeder Tool-Antwort (`source.data_date`) und in `/healthz` (im Image per Build-Arg)    | leer           |
+| `EBD_MCP_VERSION`           | Server-Version in `serverInfo.version` (im Image per Build-Arg `VERSION` gesetzt)                                    | Paketversion   |
 
-Auth ist Pflicht: Es müssen **beide** Variablen `MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE` gesetzt sein.
-Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Fehlt beides, ist genau eine der beiden Auth0-Variablen gesetzt oder ist die Auth0-Konfiguration zusammen mit `MCP_AUTH_DISABLED=true` gesetzt, startet der Server nicht.
-Das weicht bewusst von `ahbicht-functions` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
-Das gilt auch für `MCP_ENABLE=false` (nur `/healthz`): Auch dann sind die Auth0-Variablen oder `MCP_AUTH_DISABLED=true` nötig.
+Auth ist Pflicht: Es muss mindestens ein Anbieter vollständig konfiguriert sein, Auth0 (`MCP_AUTH0_ISSUER_BASE_URL` und `MCP_AUTH0_AUDIENCE`), Entra (`MCP_ENTRA_TENANT_ID` oder `MCP_ENTRA_ISSUER`, dazu `MCP_ENTRA_AUDIENCE`) oder beide.
+Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Der Server startet nicht, wenn
 
-Die Audience bestimmt zusätzlich die erlaubte Host-Angabe für `/mcp` (Host-/Origin-Guard) und die `resource` in den Protected-Resource-Metadaten.
+- weder ein Anbieter noch `MCP_AUTH_DISABLED=true` gesetzt ist,
+- ein Anbieter nur teilweise konfiguriert ist (z. B. nur `MCP_ENTRA_TENANT_ID`),
+- ein Anbieter zusammen mit `MCP_AUTH_DISABLED=true` gesetzt ist,
+- nur Entra konfiguriert ist und `MCP_RESOURCE` fehlt (die Entra-Audience ist keine abrufbare URL),
+- `MCP_ENTRA_TENANT_ID` keine GUID ist, der Entra-Issuer kein v2.0-Issuer `https://<host>/<Tenant-GUID>/v2.0` ist oder `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_ISSUER` verschiedene Tenants nennen,
+- `MCP_ENTRA_AUDIENCE` keine GUID ist (v2-Tokens tragen als `aud` immer die Client-ID der API-App, nie die `api://`-URI oder eine Liste),
+- `MCP_RESOURCE` (bzw. die Audience, aus der sie folgt) keine http(s)-URL mit dem Pfad `/mcp` ist oder, wenn Auth0 konfiguriert ist, von `MCP_AUTH0_AUDIENCE` abweicht.
+
+Werte werden um Leerzeichen gekürzt, ein leerer Wert gilt als nicht gesetzt. Tenant- und Client-GUID sowie der Host des Issuers werden kleingeschrieben, wie Entra sie in die Tokens schreibt.
+
+Das weicht bewusst von `ahbicht-functions` und `ahb-tabellen` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
+Das gilt auch für `MCP_ENABLE=false` (nur `/healthz`): Auch dann ist eine Auth-Konfiguration oder `MCP_AUTH_DISABLED=true` nötig.
+
+Ein Token wird anhand seines `iss` dem passenden Anbieter zugeordnet und dort vollständig geprüft: Signatur (JWKS des Anbieters), `iss`, `aud`, `exp` (ein Token ohne `exp` wird abgelehnt). Ein unbekannter Issuer oder eine fehlgeschlagene Prüfung ergibt 401 `invalid_token`.
+Die Protected-Resource-Metadaten (RFC 9728) nennen alle konfigurierten Issuer in `authorization_servers`, Auth0 zuerst.
+Ein Scope (`scp`) wird nicht verlangt, auch nicht bei Entra (wie bei `ahb-tabellen`): Issuer und Audience binden das Token an den Hochfrequenz-Tenant und diese API, und die Tools lesen nur BDEW-Daten. Wer den Zugriff auf zugewiesene Nutzer und Apps begrenzen will, aktiviert an der Enterprise-App der API "Zuweisung erforderlich".
+
+`MCP_RESOURCE` (Default: die Auth0-Audience) bestimmt zusätzlich die erlaubte Host-Angabe für `/mcp` (Host-/Origin-Guard) und die `resource` in den Protected-Resource-Metadaten.
 Sie muss deshalb je Umgebung die kanonische URL der Umgebung sein (Stage ungleich Prod).
 
 ## Lokal starten
@@ -102,6 +120,7 @@ Ein laufendes Deployment prüft `scripts/verify-mcp.sh`:
 ```sh
 mcp/scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
 EXPECT_AUTH=1 mcp/scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # schlägt fehl, wenn Auth aus ist
+EXPECT_AUTH=1 EXPECT_ENTRA=1 mcp/scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # zusätzlich: Entra-Issuer in den Metadaten
 ```
 
 ## Daten aktualisieren
@@ -120,7 +139,8 @@ URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.ho
 - **claude.ai:** Einstellungen → Konnektoren → Custom Connector hinzufügen, URL `https://ebd.hochfrequenz.app/mcp`.
 - **Claude Code:** `claude mcp add --transport http ebd https://ebd.hochfrequenz.app/mcp`, danach im Prompt `/mcp` öffnen und "Authenticate" wählen.
 
-Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+Kollegen können sich stattdessen per Microsoft Entra ID (Hochfrequenz-SSO) anmelden, z. B. über Griddy (M365 Copilot / Teams), sobald `MCP_ENTRA_*` gesetzt ist.
 
 ## Deployment-Hinweise (hf-apps-collection)
 
@@ -139,8 +159,9 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 - `MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/`
 - `MCP_AUTH0_AUDIENCE` = kanonische MCP-URL der jeweiligen Umgebung (Prod: `https://ebd.hochfrequenz.app/mcp`, Stage: `https://ebd-stage.hochfrequenz.app/mcp`). Der Host-Guard und die Protected-Resource-Metadaten werden daraus abgeleitet, ein falscher Wert führt zu 403 bzw. 401.
+- für Kollegen-SSO zusätzlich `MCP_ENTRA_TENANT_ID` = Hochfrequenz-Tenant-GUID und `MCP_ENTRA_AUDIENCE` = Client-ID der Entra-API-App der Umgebung (wie bei `ahb-tabellen`).
 
-**Hinweis:** Deployments ohne Auth0-Variablen starten nicht mehr, außer mit `MCP_AUTH_DISABLED=true`.
+**Hinweis:** Deployments ohne Auth-Variablen starten nicht, außer mit `MCP_AUTH_DISABLED=true`.
 
 **Härtung:** `read_only: true` (der Server schreibt nicht ins Dateisystem), non-root (das Image läuft als UID 10001), `cap_drop: [ALL]`, Limits für Speicher, CPU und PIDs, Healthcheck. Das Image bringt bereits einen `HEALTHCHECK` (`/healthz`, 20 s Start-Period) mit.
 
@@ -154,3 +175,9 @@ Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, wie bei
 - [ ] Third-Party-Default-Permissions der API auf "Authorized" setzen.
 - [ ] "Allow Offline Access" an der API aktivieren.
 - [ ] MCP-Clients per CIMD importieren (Client ID Metadata Document, keine DCR).
+
+## Entra
+
+Je Umgebung eine API-App-Registrierung im Hochfrequenz-Tenant, wie bei `ahb-tabellen` (vgl. ADR 0002 in `agent_griddy`): mit einem delegierten Scope (z. B. `mcp.read`) und `requestedAccessTokenVersion: 2` im Manifest, denn der Server nimmt nur v2-Tokens an (Issuer `https://login.microsoftonline.com/<tenant>/v2.0`, `aud` = Client-ID); v1-Tokens (`https://sts.windows.net/<tenant>/`) lehnt er ab. Client-Apps (z. B. Griddy) bekommen die Berechtigung auf den Scope mit tenantweitem Admin-Consent. Die Stacks setzen `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_AUDIENCE` (Client-ID der API-App); `EXPECT_ENTRA=1 mcp/scripts/verify-mcp.sh <url>` prüft, dass die Metadaten beide Issuer nennen.
+
+Die einmaligen Schritte bis zum Go-live stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).
