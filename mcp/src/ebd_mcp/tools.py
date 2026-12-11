@@ -6,6 +6,7 @@ server passes today in Europe/Berlin; tests pass a fixed day.
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -50,6 +51,8 @@ _MULTI_STEP_HINT = "The check does not stop at the first result here"
 _MAX_LIMIT = 100  # list_ebds / search_ebds
 _MAX_RESULT_CODES = 10  # explain_ebd_outcomes
 _AROUND_DASH_OR_SLASH = re.compile(r"\s*([-/])\s*")
+_AROUND_QUOTE = re.compile(r"\s*([„“”\"])\s*")
+_PUNCTUATION = re.compile(r"[,.;:!?]")
 _SAME_QUESTION_SUFFIX = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
@@ -375,21 +378,55 @@ def _sorted_steps(steps: list[str]) -> list[str]:
 
 
 def _same_question_key(question: str) -> str:
-    """Questions that differ only in whitespace (also around '-' and '/') and case count as the same question."""
-    return _AROUND_DASH_OR_SLASH.sub(r"\1", " ".join(question.split())).casefold()
+    """
+    Questions that differ only in punctuation (, . ; : ! ?), whitespace (also around '-', '/' and quotation marks)
+    and case count as the same question. Comparison signs (<, =, ≥, ...) are kept: 'Leistung < 0?' and
+    'Leistung = 0?' stay different questions.
+    """
+    # a space, not nothing: "1,5" and "15" or "A,B" and "AB" must stay apart
+    text = " ".join(_PUNCTUATION.sub(" ", question).split())
+    return _AROUND_QUOTE.sub(r"\1", _AROUND_DASH_OR_SLASH.sub(r"\1", text)).casefold()
 
 
-def _same_question_hints(steps: list[StepQuestion], assumed: set[str]) -> list[str]:
-    """One hint per question asked at several decision steps, unless all of these steps are assumed already."""
+def _same_question_groups(questions: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """The step numbers of each question that several of the given (step number, question) pairs ask."""
     groups: dict[str, list[str]] = {}
-    for step in steps:
-        if step.is_decision:
-            groups.setdefault(_same_question_key(step.question), []).append(step.step_number)
+    for number, question in questions:
+        groups.setdefault(_same_question_key(question), []).append(number)
+    return [numbers for numbers in groups.values() if len(numbers) > 1]
+
+
+def _same_question_hints(steps: list[StepQuestion], assume: dict[str, bool]) -> list[str]:
+    """
+    One hint per question asked at several decision steps, unless all of these steps are assumed with the same answer.
+    """
+    groups = _same_question_groups((s.step_number, s.question) for s in steps if s.is_decision)
     return [
         f"Same question at steps {', '.join(numbers)}{_SAME_QUESTION_SUFFIX}"
-        for numbers in groups.values()
-        if len(numbers) > 1 and not set(numbers) <= assumed
+        for numbers in groups
+        if not (set(numbers) <= assume.keys() and len({assume[n] for n in numbers}) == 1)
     ]
+
+
+def _contradiction_hints(table: EbdTable, assume: dict[str, bool]) -> list[str]:
+    """
+    One hint per question asked at several decision steps of the table whose assumed answers differ. No error: the
+    groups rest on the question text only, and the same text may stand in different branches.
+    """
+    if len(assume) <= 1:  # a contradiction needs two assumed steps
+        return []
+    decisions = set(_decision_steps(table))
+    rows = [(_step_key(r.step_number), r.description) for r in table.rows]
+    hints = []
+    for numbers in _same_question_groups((n, q) for n, q in rows if n in decisions):
+        assumed = [n for n in numbers if n in assume]
+        if len({assume[n] for n in assumed}) > 1:
+            answers = ", ".join(f"{n}={_ja_nein(assume[n])}" for n in assumed)
+            hints.append(
+                f"Contradicting assumptions: steps {', '.join(numbers)} ask the same question but are assumed "
+                f"differently ({answers})."
+            )
+    return hints
 
 
 def _questions_view(
@@ -405,7 +442,7 @@ def _questions_view(
         )
         for r in rows
     ]
-    hints = hints + _same_question_hints(steps, set(what_if.assume) if what_if else set())
+    hints = hints + _same_question_hints(steps, what_if.assume if what_if else {})
     if what_if is None and steps:
         hints.append(
             "assume (decision step -> true/false) filters the tree (get_ebd) or the result codes "
@@ -457,7 +494,11 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
                 error="step_unreachable",
                 message=f"Step {wanted} of {table.metadata.ebd_code} ({fv}) cannot be reached under the assumed "
                 "answers.",
-                hints=[what_if.hint(len(table.rows)), "candidates lists the steps reachable under these assumptions."],
+                hints=[
+                    what_if.hint(len(table.rows)),
+                    *_contradiction_hints(table, what_if.assume),
+                    "candidates lists the steps reachable under these assumptions.",
+                ],
                 candidates=[_step_key(r.step_number) for r in what_if.rows],
                 format_version=fv,
             )
@@ -514,6 +555,7 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     hints = _future_hints(store, reference_date, fv)
     if what_if is not None:
         hints.append(what_if.hint(len(table.rows)))
+        hints += _contradiction_hints(table, what_if.assume)
     assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
     brief = _brief(table)
     if view == "questions":
@@ -846,7 +888,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
             candidates=_result_codes(table),
             format_version=fv,
         )
-    hints = _future_hints(store, reference_date, fv)
+    hints = _future_hints(store, reference_date, fv) + _contradiction_hints(table, normalized)
     hints.append("Routes to an outcome (full paths): get_result_code.")
     if outcomes.unreachable_steps:
         hints.append("Questions of the unreachable steps: get_ebd (view='questions'), the tree under assume: get_ebd.")

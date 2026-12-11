@@ -3,6 +3,7 @@
 import logging
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from efoli import EdifactFormatVersion
@@ -127,6 +128,65 @@ def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
     resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view="questions")
     assert isinstance(resp, GetEbdResponse)
     assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in resp.hints
+
+
+@pytest.mark.parametrize(
+    ("ebd_code", "steps"),
+    [
+        pytest.param("E_0622", "410, 620, 800", id="comma"),
+        pytest.param("E_0504", "15, 27", id="commas-inside"),
+        pytest.param("E_0406", "515, 700", id="question-mark-vs-colon"),
+        pytest.param("E_0407", "515, 700", id="question-mark-vs-colon-0407"),
+        pytest.param("E_0608", "40, 520", id="spaces-at-quotes"),
+    ],
+)
+@pytest.mark.parametrize("fv", [EdifactFormatVersion.FV2510, EdifactFormatVersion.FV2604, _FV])
+def test_same_question_ignores_punctuation_on_real_data(
+    real_store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, steps: str
+) -> None:
+    resp = get_ebd(real_store, _TODAY, ebd_code, fv, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    assert f"Same question at steps {steps}{_SAME_QUESTION}" in resp.hints
+
+
+def test_same_question_keeps_comparison_signs_apart_on_real_data(real_store: EbdStore) -> None:
+    """E_0406: 491 'Leistung < 0?' / 492 'Leistung = 0?' and 735 '≥ 2.500 Stunden' / 755 '< 2.500 Stunden'."""
+    resp = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    prefix = "Same question at steps "
+    groups = [
+        set(h.removeprefix(prefix).split(_SAME_QUESTION)[0].split(", ")) for h in resp.hints if h.startswith(prefix)
+    ]
+    assert groups
+    for pair in ({"491", "492"}, {"735", "755"}):
+        assert not any(pair <= group for group in groups), pair
+
+
+_ASSUME_VIEWS: tuple[Literal["summary", "questions"], ...] = ("summary", "questions")
+_CONTRADICTION_22_28 = (
+    "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently (22=ja, 28=nein)."
+)
+
+
+def test_contradicting_assumptions_on_real_data(real_store: EbdStore) -> None:
+    """Issue #796: 22 and 28 of E_0622 ask the same question; 22=ja/28=nein is reported, 22=ja/28=ja is not."""
+    contradicting = {"22": True, "28": False}
+    for view in _ASSUME_VIEWS:
+        resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view=view, assume=contradicting)
+        assert isinstance(resp, GetEbdResponse)
+        assert _CONTRADICTION_22_28 in resp.hints, view
+    explained = explain_ebd_outcomes(real_store, _TODAY, "E_0622", ["A04"], contradicting, _FV)
+    assert isinstance(explained, ExplainResponse)
+    assert _CONTRADICTION_22_28 in explained.hints
+    alike = {"22": True, "28": True}
+    for view in _ASSUME_VIEWS:
+        resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view=view, assume=alike)
+        assert isinstance(resp, GetEbdResponse)
+        assert not any(h.startswith("Contradicting assumptions") for h in resp.hints), view
+        assert not any(h.startswith("Same question at steps 22, 28") for h in resp.hints), view
+    explained = explain_ebd_outcomes(real_store, _TODAY, "E_0622", ["A04"], alike, _FV)
+    assert isinstance(explained, ExplainResponse)
+    assert not any(h.startswith("Contradicting assumptions") for h in explained.hints)
 
 
 def test_feeder_example_on_real_data(real_store: EbdStore) -> None:

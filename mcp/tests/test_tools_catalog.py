@@ -230,6 +230,108 @@ def test_get_ebd_questions_same_question_hint(store: EbdStore) -> None:
     hints = _get(store, view="questions").hints
     assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in hints
     assert f"Same question at steps 406, 610, 806{_SAME_QUESTION}" in hints
+    # 410 says 'Kalendermonats, 00:00 Uhr', 620/800 'Kalendermonats 00:00 Uhr'
+    assert f"Same question at steps 410, 620, 800{_SAME_QUESTION}" in hints
+    assert f"Same question at steps 22, 28{_SAME_QUESTION}" in hints
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            "Ist das Datum der 1. eines Kalendermonats, 00:00 Uhr?",
+            "Ist das Datum der 1. eines Kalendermonats 00:00 Uhr?",
+            id="comma",
+        ),
+        pytest.param(
+            "Wurde ein, für die Rechnung gültiges, Preisblatt versendet?",
+            "Wurde ein für die Rechnung gültiges Preisblatt versendet?",
+            id="commas-inside",
+        ),
+        pytest.param(
+            "… abgerechnet werden?\nHinweis:", "… abgerechnet werden:\nHinweis: ", id="question-mark-vs-colon"
+        ),
+        pytest.param(
+            "Liegt eine Anmeldung vor; ist sie gültig!", "Liegt eine Anmeldung vor ist sie gültig.", id="others"
+        ),
+        pytest.param(
+            'dem " Modell 2 zur Zuordnung " zugeordnet', 'dem "Modell 2 zur Zuordnung" zugeordnet', id="ascii"
+        ),
+        pytest.param("die „ ruhende Marktlokation “ (SG5)", "die „ruhende Marktlokation“ (SG5)", id="german-quotes"),
+        pytest.param("die ” ruhende ” Lokation", "die ”ruhende” Lokation", id="right-quotes"),
+        pytest.param("Nicht-EEG-/- KWKG", "nicht-eeg-/-KWKG", id="dash-slash-and-case"),
+    ],
+)
+def test_same_question_key_ignores_punctuation_and_spaces_at_quotes(first: str, second: str) -> None:
+    assert tools._same_question_key(first) == tools._same_question_key(second)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param("Ist die angegebene Leistung < 0?", "Ist die angegebene Leistung = 0?", id="less-than-vs-equals"),
+        pytest.param(
+            "Benutzungsstundendauer ≥ 2.500 Stunden pro Jahr?",
+            "Benutzungsstundendauer < 2.500 Stunden pro Jahr?",
+            id="at-least-vs-less-than",
+        ),
+        pytest.param("Ist die Leistung > 0?", "Ist die Leistung ≤ 0?", id="greater-vs-at-most"),
+        pytest.param("Ist die Marktlokation ruhend?", "Ist die Messlokation ruhend?", id="other-word"),
+        pytest.param("Ist der Wert 1,5 kW?", "Ist der Wert 15 kW?", id="decimal-comma"),
+        pytest.param(
+            "Ist Marktlokation,Messlokation gesetzt?",
+            "Ist MarktlokationMesslokation gesetzt?",
+            id="comma-between-words",
+        ),
+        pytest.param("Ist das Wort „Zitat“ gesetzt?", "Ist das Wort Zitat gesetzt?", id="quotes-kept"),
+    ],
+)
+def test_same_question_key_keeps_comparison_signs_and_words(first: str, second: str) -> None:
+    assert tools._same_question_key(first) != tools._same_question_key(second)
+
+
+_CONTRADICTION = "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently"
+
+
+def test_contradiction_hint_in_step_unreachable_error(store: EbdStore) -> None:
+    resp = tools.get_ebd(
+        store, TODAY, "E_0622", "FV2610", view="step", step_number="50", assume={"10": False, "22": True, "28": False}
+    )
+    assert isinstance(resp, ToolError)
+    assert resp.error == "step_unreachable"
+    assert f"{_CONTRADICTION} (22=ja, 28=nein)." in resp.hints
+
+
+@pytest.mark.parametrize(
+    ("view", "step_number"), [("summary", None), ("questions", None), ("full", None), ("step", "10")]
+)
+def test_contradicting_assumptions_for_the_same_question_get_a_hint(
+    store: EbdStore, view: str, step_number: str | None
+) -> None:
+    """22 and 28 ask the same question: assuming them differently is a contradiction, but no error."""
+    resp = _get(store, view=view, step_number=step_number, assume={"22": True, "28": False})
+    assert f"{_CONTRADICTION} (22=ja, 28=nein)." in resp.hints
+    alike = _get(store, view=view, step_number=step_number, assume={"22": True, "28": True})
+    assert not any(h.startswith("Contradicting assumptions") for h in alike.hints)
+
+
+def test_contradiction_hint_names_only_the_assumed_steps_of_a_group(store: EbdStore) -> None:
+    resp = _get(store, assume={"10": False, "405": True, "805": False})
+    assert (
+        "Contradicting assumptions: steps 405, 605, 805 ask the same question but are assumed differently "
+        "(405=ja, 805=nein)."
+    ) in resp.hints
+
+
+def test_same_question_hint_stays_unless_all_steps_are_assumed_alike(store: EbdStore) -> None:
+    eeg_hint = f"Same question at steps 405, 605, 805{_SAME_QUESTION}"
+    partly = _get(store, view="questions", assume={"10": False, "405": False, "605": False})
+    assert eeg_hint in partly.hints
+    differently = _get(store, view="questions", assume={"10": False, "405": False, "605": True, "805": False})
+    assert eeg_hint in differently.hints
+    assert any(h.startswith("Contradicting assumptions: steps 405, 605, 805") for h in differently.hints)
+    alike = _get(store, view="questions", assume=_EEG_FEEDER)
+    assert eeg_hint not in alike.hints
 
 
 def test_get_ebd_questions_with_assume(store: EbdStore) -> None:

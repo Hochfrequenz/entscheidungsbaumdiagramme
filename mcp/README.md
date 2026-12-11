@@ -27,7 +27,8 @@ Die Eingabegrenzen stehen im JSON-Schema der Tools (`limit` 0–100, `offset` �
 ### Was-wäre-wenn (`assume`)
 
 `assume` ordnet Entscheidungsschritten eine feste Antwort zu (`true` = Ja, `false` = Nein). Der Agent leitet sie aus dem fachlichen Kontext ab: nur feststehende Rahmenbedingungen (Art der Marktlokation, Rolle, Anlagentyp), nie nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares fragt er beim Nutzer nach.
-Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren Schritten, nennt ein Hinweis alle Schrittnummern.
+Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren Schritten (Unterschiede nur in `, . ; : ! ?`, Leerraum oder Groß-/Kleinschreibung zählen nicht), nennt ein Hinweis alle Schrittnummern.
+Werden solche Schritte mit unterschiedlichen Antworten angenommen, nennt ein Hinweis den Widerspruch (`get_ebd` und `explain_ebd_outcomes`); ein Fehler ist das nicht, weil derselbe Fragetext in verschiedenen Zweigen stehen kann.
 
 Beispiel E_0622 (FV2610), Anmeldung durch einen Einspeiser: `get_ebd(ebd_code="E_0622", assume={"10": false})` (Schritt 10 „verbrauchende oder ruhende Marktlokation?“ = Nein) lässt die Schritte 15-70 entfallen; erreichbar bleiben A21, A24, A25, A27-A32, A34, A35, A44, A45, es entfallen A02, A04-A09, A37, A46, A47.
 Ist es zusätzlich eine EEG-Anlage, kommen `"405": false, "605": false, "805": false` hinzu (gleiche Prüffrage „Nicht-EEG-/-KWKG-Marktlokation?“), dann entfallen auch A30, A34 und A35.
