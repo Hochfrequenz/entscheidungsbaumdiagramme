@@ -39,7 +39,7 @@
     </h3>
     <p class="leading-relaxed mb-2">
       Kurz gesagt: <strong
-        >alles, was auf dieser Website geht, geht auch per MCP</strong
+        >alles, was du auf dieser Website nachschlagen kannst, geht auch per MCP</strong
       >, nur eben direkt in deinem KI-Assistenten. Zum Beispiel:
     </p>
     <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
