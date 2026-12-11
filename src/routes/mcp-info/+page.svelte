@@ -91,6 +91,32 @@
       </li>
     </ul>
 
+    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
+      Weitere MCP-Server
+    </h3>
+    <p class="leading-relaxed">
+      <a
+        href="https://ahb-tabellen.hochfrequenz.app/mcp-integration"
+        class="underline hover:no-underline"
+        target="_blank"
+        rel="noopener noreferrer">AHB-Tabellen</a
+      >,
+      <a
+        href="https://bedingungsbaum.hochfrequenz.app/mcp-info"
+        class="underline hover:no-underline"
+        target="_blank"
+        rel="noopener noreferrer">Bedingungsbaum</a
+      >
+      und
+      <a
+        href="https://fristenkalender.hochfrequenz.app/mcp-integration/"
+        class="underline hover:no-underline"
+        target="_blank"
+        rel="noopener noreferrer">Fristenkalender</a
+      >
+      haben eigene MCP-Server. Dort steht jeweils, wie du sie einbindest.
+    </p>
+
     <div class="mt-8 pt-4 border-t-2 border-dashed border-primary">
       <a href="{base}/" class="text-sm hover:underline">
         ← Zurück zur Startseite
