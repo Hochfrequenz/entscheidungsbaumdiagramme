@@ -1,8 +1,17 @@
 <script lang="ts">
+  import { browser } from "$app/environment";
   import { base } from "$app/paths";
 
-  const mcpUrl = "https://ebd.hochfrequenz.app/mcp";
-  const claudeCodeCommand = `claude mcp add --transport http ebd ${mcpUrl}`;
+  const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
+  // Prod and stage each serve their own MCP server under /mcp on the app's hostname, so show
+  // the one of the host this page is served from. Anywhere else (local dev, Azure previews)
+  // has no MCP server: point at prod.
+  const onOwnHost =
+    browser && window.location.hostname.endsWith(".hochfrequenz.app");
+  const mcpUrl = onOwnHost ? `${window.location.origin}/mcp` : PROD_MCP_URL;
+  // "ebd" on prod, "ebd-stage" on stage, so both can be registered side by side
+  const serverName = onOwnHost ? window.location.hostname.split(".")[0] : "ebd";
+  const claudeCodeCommand = `claude mcp add --transport http ${serverName} ${mcpUrl}`;
 
   const tools: { name: string; description: string }[] = [
     {
