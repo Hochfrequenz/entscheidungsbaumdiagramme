@@ -4,7 +4,7 @@
 ![Formatting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/formatting.yml/badge.svg)
 ![Building status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/building.yml/badge.svg)
 
-Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#27](https://github.com/Hochfrequenz/hf-apps-collection/pull/27) / [#29](https://github.com/Hochfrequenz/hf-apps-collection/pull/29); [details](#-mcp-server))
+Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31); [details](#-mcp-server))
 
 ### ⚙️ Setting up development environment
 
