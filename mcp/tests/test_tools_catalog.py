@@ -95,6 +95,28 @@ def test_pid_fv_without_mapping(store: EbdStore) -> None:
     assert "first format version with a Prüfidentifikator mapping is FV2610" in " ".join(resp.hints)
 
 
+def test_get_ebd_summary_pids_of_ebd(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", "FV2610")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren == ["55003", "55080"]
+
+
+def test_get_ebd_summary_fv_with_mapping_but_ebd_without_pids_is_empty_list(store: EbdStore) -> None:
+    """The FV has a mapping, this EBD is just not referenced: [] (not null)."""
+    resp = tools.get_ebd(store, TODAY, "E_2000", "FV2610")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren == []
+    assert not any("mapping" in h for h in resp.hints)
+
+
+def test_get_ebd_summary_fv_without_mapping_is_null_with_hint(store: EbdStore) -> None:
+    """The FV has no mapping at all: unknown (null), not 'no PID' ([])."""
+    resp = tools.get_ebd(store, TODAY, "E_0305", "FV2304")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren is None
+    assert "The first format version with a Prüfidentifikator mapping is FV2610." in resp.hints
+
+
 def test_get_ebd_summary(store: EbdStore, fixture_data_dir: Path) -> None:
     resp = tools.get_ebd(store, TODAY, "E_0622")
     assert isinstance(resp, GetEbdResponse)

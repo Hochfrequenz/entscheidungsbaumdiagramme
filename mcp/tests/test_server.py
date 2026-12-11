@@ -281,6 +281,23 @@ def test_every_tool_is_wired(mcp_no_auth: FastMCP, tool: str, arguments: dict[st
     assert "format_version" in result.structured_content
 
 
+@pytest.mark.parametrize(
+    ("ebd_code", "format_version", "expected"),
+    [
+        pytest.param("E_0305", "FV2304", None, id="no_mapping_is_null"),
+        pytest.param("E_2000", "FV2610", [], id="no_pid_is_empty_list"),
+    ],
+)
+def test_pruefidentifikatoren_null_and_empty_list_reach_the_client(
+    mcp_no_auth: FastMCP, ebd_code: str, format_version: str, expected: list[str] | None
+) -> None:
+    arguments = {"ebd_code": ebd_code, "format_version": format_version}
+    result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", arguments))
+    assert result.structured_content is not None
+    assert "pruefidentifikatoren" in result.structured_content  # null is sent, not dropped
+    assert result.structured_content["pruefidentifikatoren"] == expected
+
+
 def test_output_schemas_describe_the_response_model_only(mcp_no_auth: FastMCP) -> None:
     """One flat shape for all tools: the schema of the success model, no union with the error model, no envelope."""
     tools = asyncio.run(mcp_no_auth.list_tools())

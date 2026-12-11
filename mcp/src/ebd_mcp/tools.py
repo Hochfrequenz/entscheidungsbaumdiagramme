@@ -231,6 +231,11 @@ def list_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     )
 
 
+def _first_pid_mapping_hints(store: EbdStore) -> list[str]:
+    first = store.first_format_version_with_pid_mapping()
+    return [f"The first format version with a Prüfidentifikator mapping is {first}."] if first is not None else []
+
+
 def find_ebds_by_pruefidentifikator(
     store: EbdStore, reference_date: date, pruefidentifikator: str, format_version: str | None = None
 ) -> PidResponse | ToolError:
@@ -244,9 +249,7 @@ def find_ebds_by_pruefidentifikator(
         "Which messages and fields a Prüfidentifikator contains: ahb-tabellen MCP (get_ahb).",
     ]
     if not store.has_pid_mapping(fv):
-        first = store.first_format_version_with_pid_mapping()
-        if first is not None:
-            hints = [f"The first format version with a Prüfidentifikator mapping is {first}.", *hints]
+        hints = [*_first_pid_mapping_hints(store), *hints]
         return ToolError(
             error="no_pid_mapping",
             message=f"The EBD data of {fv} has no Prüfidentifikator mapping.",
@@ -531,14 +534,18 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
         )
     if view == "step":
         return _step_view(store, fv, table, step_number, hints, what_if)
+    # The data has null both for "no mapping" and for "no PID" (ebd_toolchain main.py, ebd_to_pruefis.get(ebd_key));
+    # whether the format version has a mapping at all tells them apart until the toolchain writes [] itself.
+    has_mapping = store.has_pid_mapping(fv)
+    pids = [str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []] if has_mapping else None
     response = GetEbdResponse(
         format_version=fv,
         view="summary",
         ebd=brief,
         source=_source(store, fv, table, assumed_steps),
-        hints=hints + _summary_hints(table),
+        hints=hints + _summary_hints(table) + ([] if has_mapping else _first_pid_mapping_hints(store)),
         remark=meta.remark,
-        pruefidentifikatoren=[str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []],
+        pruefidentifikatoren=pids,
         result_codes=_result_codes(table),
         multi_step_instructions=table.multi_step_instructions,
     )
