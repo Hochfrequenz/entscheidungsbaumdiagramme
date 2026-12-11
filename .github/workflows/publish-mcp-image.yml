@@ -68,7 +68,7 @@ jobs:
           # title and description default to the repository's (the web app's); say what this image is
           labels: |
             org.opencontainers.image.title=entscheidungsbaumdiagramme-mcp
-            org.opencontainers.image.description=Read-only MCP server for the EBDs of ebd.hochfrequenz.app
+            org.opencontainers.image.description=Read-only MCP server for the BDEW EBDs (same data as ebd.hochfrequenz.app)
 
       - name: Build and push
         id: push
