@@ -97,6 +97,10 @@ _FV_RULE = (
     " Ohne format_version gilt 'current' = die heute (Europe/Berlin) gültige FV, nicht die neueste;"
     " die Antwort nennt die verwendete FV."
 )
+_CERTAIN_STEPS_HINT = (
+    "certain_steps: Schritte auf jedem Weg zum Code; answers = Antworten, die dort zum Code führen können "
+    "(eine = steht fest, beide = beide möglich, [] = Schritt ohne Ja/Nein-Entscheidung)."
+)
 # input limits; they end up in the JSON schema, so FastMCP rejects bad values before a tool runs
 _MAX_CODE_LENGTH = 10  # EBD code, result code, step number, format version (an ISO date has 10 characters)
 _MAX_FILTER_LENGTH = 100  # chapter, role
@@ -292,7 +296,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         description=(
             "Gezielter Lookup 'Code X in EBD Y': alle Vorkommen eines Ergebnis-Codes (z.B. A04) mit Prüffrage, "
             "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt); die Prüffragen "
-            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage)." + _FV_RULE
+            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage). " + _CERTAIN_STEPS_HINT + _FV_RULE
         ),
     )
     def get_result_code(
@@ -346,7 +350,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             'Einspeiser: explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false}) → A04 '
             "unerreichbar. Antwort je Code: reachable, route_count (0 = unerreichbar), certain_steps; dazu "
             "assumed_answers, unreachable_steps (nur Nummern), Prüffragen einmal in questions (Schrittnummer → "
-            "Frage). Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
+            "Frage). "
+            + _CERTAIN_STEPS_HINT
+            + " Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
             + _FV_RULE
         ),
     )
