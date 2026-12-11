@@ -14,7 +14,7 @@
 #   scripts/verify-mcp.sh <base-url>
 #   scripts/verify-mcp.sh https://ebd-stage.hochfrequenz.app
 #   EXPECT_AUTH=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app   # fail if auth is off
-#   EXPECT_ENTRA=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # fail if Entra is not advertised
+#   EXPECT_ENTRA=1 scripts/verify-mcp.sh https://ebd.hochfrequenz.app  # fail if Entra is not advertised (implies EXPECT_AUTH=1)
 #   EXPECT_AUTH0=0 EXPECT_ENTRA=1 scripts/verify-mcp.sh <url>           # Entra-only deployment
 #
 # Exit code is non-zero if any expected check fails.
@@ -30,6 +30,10 @@ BASE="${BASE%/}" # strip trailing slash
 EXPECT_AUTH="${EXPECT_AUTH:-0}"
 EXPECT_AUTH0="${EXPECT_AUTH0:-1}"
 EXPECT_ENTRA="${EXPECT_ENTRA:-0}"
+# Entra can only be advertised with auth on, so expecting Entra means expecting auth
+if [[ "$EXPECT_ENTRA" == "1" ]]; then
+  EXPECT_AUTH=1
+fi
 
 fail=0
 note() { printf '  %s\n' "$1"; }
@@ -87,7 +91,7 @@ case "$status" in
   200)
     ok "POST /mcp initialize -> 200 (endpoint is live)"
     if [[ "$EXPECT_AUTH" == "1" ]]; then
-      bad "auth is DISABLED (MCP_AUTH_DISABLED=true), but EXPECT_AUTH=1"
+      bad "auth is DISABLED (MCP_AUTH_DISABLED=true), but EXPECT_AUTH=1 (or EXPECT_ENTRA=1)"
     else
       note "auth appears DISABLED (MCP_AUTH_DISABLED=true) -- fine for local/dev, NOT for prod"
     fi

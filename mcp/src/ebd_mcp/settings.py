@@ -19,8 +19,10 @@ Env vars (no prefix; each field name IS its environment variable, case-insensiti
   * ``MCP_ENTRA_TENANT_ID``        Entra tenant GUID -> issuer ``https://login.microsoftonline.com/<tenant>/v2.0``
   * ``MCP_ENTRA_AUDIENCE``         ``aud`` of the Entra access tokens; for v2 tokens the client-id GUID of the
                                    API app registration (not the ``api://`` URI)
-  * ``MCP_ENTRA_ISSUER``           optional override of the issuer derived from the tenant
-  * ``MCP_RESOURCE``               RFC 9728 resource value; defaults to the first http(s) audience (Auth0's)
+  * ``MCP_ENTRA_ISSUER``           optional override of the issuer derived from the tenant (``https://<host>/<tenant
+                                   GUID>/v2.0``, e.g. for a national cloud); must agree with the tenant if both are set
+  * ``MCP_RESOURCE``               RFC 9728 resource value, ``http(s)://<host>/mcp``; defaults to the first http(s)
+                                   audience (Auth0's)
   * ``MCP_ENABLE``                 set false to serve only ``/healthz`` (no ``/mcp``)
   * ``EBD_DATA_DIR``               directory of the machine-readable EBD data (one directory per format version,
                                    ``FVxxxx/E_xxxx.json``); defaults to ``/app/data`` (the image layout)
@@ -31,6 +33,10 @@ Auth is mandatory unless explicitly switched off: configure Auth0, Entra or both
 no provider and no opt-out, a partially configured provider (a partial config almost certainly means a
 misconfigured deployment), any provider together with ``MCP_AUTH_DISABLED=true`` (contradictory), and an
 Entra-only deployment without ``MCP_RESOURCE`` (its audience is no fetchable URL).
+
+Values are stripped of surrounding whitespace, and an empty value counts as unset (as ``KEY=`` in a compose
+``.env`` would otherwise be the empty string). The tenant GUID is normalized to the lower-case form Entra puts in
+``iss``.
 
 Deliberate deviation from ``ahbicht-functions`` and ``ahb-tabellen``, where a missing auth config silently
 disables auth: here a forgotten env var must not expose the endpoint, so "auth off" needs an explicit opt-in.
@@ -45,7 +51,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENTRA_LOGIN = "https://login.microsoftonline.com"
@@ -64,6 +70,14 @@ class AuthProviderConfig:
 
 def _is_http_url(value: str) -> bool:
     return urlsplit(value).scheme in {"http", "https"}
+
+
+def _normalized_guid(value: str) -> str | None:
+    """the canonical lower-case form of a GUID (as in Entra's ``iss``), or ``None`` if ``value`` is none"""
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
 
 
 class McpSettings(BaseSettings):
@@ -90,6 +104,22 @@ class McpSettings(BaseSettings):
 
     # where the machine-readable EBD data lives (EBD_DATA_DIR)
     ebd_data_dir: Path = Path("/app/data")
+
+    @field_validator(
+        "mcp_auth0_issuer_base_url",
+        "mcp_auth0_audience",
+        "mcp_entra_tenant_id",
+        "mcp_entra_audience",
+        "mcp_entra_issuer",
+        "mcp_resource",
+        mode="before",
+    )
+    @classmethod
+    def _strip_and_empty_to_none(cls, value: object) -> object:
+        """`` x `` -> ``x``; an empty (or blank) value counts as unset"""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @model_validator(mode="after")
     def _check_auth(self) -> "McpSettings":
@@ -126,22 +156,51 @@ class McpSettings(BaseSettings):
                 "MCP_ENTRA_AUDIENCE (or none of them)."
             )
         if self.mcp_entra_tenant_id:
-            # the `iss` of an Entra token always carries the tenant GUID; a domain name would never match
-            try:
-                uuid.UUID(self.mcp_entra_tenant_id)
-            except ValueError:
+            # the `iss` of an Entra token always carries the tenant GUID, in lower case; a domain name would never
+            # match, an upper-case GUID neither -- so require a GUID and normalize it
+            tenant = _normalized_guid(self.mcp_entra_tenant_id)
+            if tenant is None:
+                raise ValueError(f"MCP_ENTRA_TENANT_ID must be the tenant GUID, got {self.mcp_entra_tenant_id!r}.")
+            self.mcp_entra_tenant_id = tenant
+        if self.mcp_entra_issuer:
+            self.mcp_entra_issuer = self._checked_entra_issuer(self.mcp_entra_issuer)
+            if self.mcp_entra_tenant_id and self.mcp_entra_issuer != self._issuer_of_tenant(self.mcp_entra_tenant_id):
                 raise ValueError(
-                    f"MCP_ENTRA_TENANT_ID must be the tenant GUID, got {self.mcp_entra_tenant_id!r}."
-                ) from None
-        if not self.entra_issuer.endswith(_ENTRA_V2_SUFFIX) or not self.entra_issuer.startswith("https://"):
-            # v1 tokens (iss https://sts.windows.net/<tenant>/) are not supported: the API app must issue v2 tokens
+                    f"MCP_ENTRA_TENANT_ID ({self.mcp_entra_tenant_id}) and MCP_ENTRA_ISSUER ({self.mcp_entra_issuer}) "
+                    "name different tenants: set only one of them, or make them agree."
+                )
+
+    @staticmethod
+    def _issuer_of_tenant(tenant: str) -> str:
+        return f"{_ENTRA_LOGIN}/{tenant}{_ENTRA_V2_SUFFIX}"
+
+    @staticmethod
+    def _checked_entra_issuer(issuer: str) -> str:
+        """
+        ``issuer`` as the exact v2.0 ``iss`` value ``https://<host>/<tenant GUID>/v2.0`` (GUID in lower case),
+        or ``ValueError``.
+
+        v1 tokens (``iss`` ``https://sts.windows.net/<tenant>/``) are not supported: the API app must issue v2 tokens.
+        """
+        parts = urlsplit(issuer.rstrip("/"))
+        segments = parts.path.split("/")  # "/<tenant>/v2.0" -> ["", "<tenant>", "v2.0"]
+        tenant = _normalized_guid(segments[1]) if len(segments) == 3 else None  # noqa: PLR2004
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.query
+            or parts.fragment
+            or tenant is None
+            or segments[2] != _ENTRA_V2_SUFFIX.removeprefix("/")
+        ):
             raise ValueError(
-                "MCP Entra issuer must be the https v2.0 issuer 'https://login.microsoftonline.com/<tenant>/v2.0' "
-                f"(set requestedAccessTokenVersion=2 in the API app manifest); got {self.entra_issuer!r}."
+                "MCP Entra issuer must be the https v2.0 issuer 'https://login.microsoftonline.com/<tenant GUID>/v2.0' "
+                f"(set requestedAccessTokenVersion=2 in the API app manifest); got {issuer!r}."
             )
+        return urlunsplit(("https", parts.netloc, f"/{tenant}{_ENTRA_V2_SUFFIX}", "", ""))
 
     def _check_resource(self) -> None:
-        if self.mcp_resource is None and not any(_is_http_url(p.audience) for p in self.auth_providers):
+        if not self.mcp_resource and not any(_is_http_url(p.audience) for p in self.auth_providers):
             raise ValueError(
                 "MCP_RESOURCE must be set to the canonical https URL of the MCP endpoint (e.g. "
                 "https://<host>/mcp) when no configured audience is an http(s) URL (e.g. an Entra-only deployment)."
@@ -149,19 +208,25 @@ class McpSettings(BaseSettings):
         # The advertised RFC 8707 resource is always <host>/mcp (see base_url), so the resource (and the Auth0
         # audience it defaults to) must have exactly that path -- otherwise it would differ from the token `aud`
         # and every real token would silently 401. Fail loudly instead.
-        if urlsplit(self.resource_uri).path != "/mcp":
+        resource = urlsplit(self.resource_uri)
+        if resource.scheme not in {"http", "https"} or not resource.hostname or resource.query or resource.fragment:
+            raise ValueError(
+                "MCP audience/resource must be an http(s) URL like https://<host>/mcp, without query or fragment; "
+                f"got {self.resource_uri!r}."
+            )
+        if resource.path != "/mcp":
             raise ValueError(
                 "MCP audience/resource must be the canonical MCP URI ending in exactly '/mcp' "
-                f"(e.g. https://<host>/mcp); got path {urlsplit(self.resource_uri).path!r}."
+                f"(e.g. https://<host>/mcp); got path {resource.path!r}."
             )
 
     @property
     def entra_issuer(self) -> str:
         """``MCP_ENTRA_ISSUER`` or the v2.0 issuer derived from ``MCP_ENTRA_TENANT_ID``"""
         if self.mcp_entra_issuer:
-            return self.mcp_entra_issuer.rstrip("/")
+            return self.mcp_entra_issuer  # normalized by _check_entra
         assert self.mcp_entra_tenant_id is not None  # noqa: S101
-        return f"{_ENTRA_LOGIN}/{self.mcp_entra_tenant_id}{_ENTRA_V2_SUFFIX}"
+        return self._issuer_of_tenant(self.mcp_entra_tenant_id)
 
     @property
     def auth_providers(self) -> list[AuthProviderConfig]:

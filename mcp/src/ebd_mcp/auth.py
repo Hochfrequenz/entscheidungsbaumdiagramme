@@ -3,13 +3,18 @@ OAuth 2.1 resource-server auth for ``/mcp`` with several trusted issuers (Auth0 
 for colleagues), like ``Hochfrequenz/ahb-tabellen`` (``src/server/mcp/auth.ts``).
 
 A token is dispatched to the verifier of its (unverified) ``iss`` claim; that verifier then checks everything:
-signature via the issuer's JWKS, ``iss``, ``aud``, ``exp``/``nbf``. Reading ``iss`` before the signature check is
-safe because it only picks the verifier. An unknown issuer or a failed check gives ``None``, which FastMCP answers
+signature via the issuer's JWKS, ``iss``, ``aud``, ``exp``/``nbf``. A token without ``exp`` is rejected (FastMCP's
+:class:`JWTVerifier` alone would accept it; Auth0 and Entra always set it). Reading ``iss`` before the signature check
+is safe because it only picks the verifier. An unknown issuer or a failed check gives ``None``, which FastMCP answers
 with 401 ``invalid_token`` and the RFC 9728 ``WWW-Authenticate`` pointer.
 
 No scope (``scp``) is required, neither for Auth0 nor for Entra (like ``ahb-tabellen``): issuer and audience bind a
 token to the tenant and this API, and the tools only read BDEW data. To limit Entra access to assigned users and
 apps, enable "assignment required" on the API's enterprise application.
+
+Why not FastMCP's ``MultiAuth``: it tries every verifier in turn, so each token would be checked against (and fetch
+the JWKS of) every issuer, and its metadata lists only the authorization servers of its ``server``. Dispatching on
+``iss`` checks a token exactly once, against its own issuer.
 """
 
 import base64
@@ -43,8 +48,14 @@ def unverified_issuer(token: str) -> str | None:
     return issuer if isinstance(issuer, str) else None
 
 
+_MAX_LOGGED_ISSUER = 100  # the issuer comes from the client: log only a bounded prefix
+
+
 class MultiIssuerVerifier(TokenVerifier):
-    """Verifies a bearer JWT with the :class:`JWTVerifier` of its issuer; tokens of other issuers are rejected."""
+    """
+    Verifies a bearer JWT with the :class:`JWTVerifier` of its issuer; tokens of other issuers, and tokens without
+    ``exp``, are rejected.
+    """
 
     def __init__(self, verifiers: dict[str, TokenVerifier]) -> None:
         super().__init__()
@@ -54,9 +65,16 @@ class MultiIssuerVerifier(TokenVerifier):
         issuer = unverified_issuer(token)
         verifier = self.verifiers.get(issuer) if issuer is not None else None
         if verifier is None:
-            _logger.info("Bearer token rejected: unknown issuer %r", issuer)
+            shown = (
+                issuer if issuer is None or len(issuer) <= _MAX_LOGGED_ISSUER else issuer[:_MAX_LOGGED_ISSUER] + "..."
+            )
+            _logger.debug("Bearer token rejected: unknown issuer %r", shown)
             return None
-        return await verifier.verify_token(token)
+        access_token = await verifier.verify_token(token)
+        if access_token is not None and access_token.expires_at is None:
+            _logger.info("Bearer token rejected: no exp claim (issuer %s)", issuer)
+            return None
+        return access_token
 
 
 def _jwt_verifier(provider: AuthProviderConfig) -> JWTVerifier:

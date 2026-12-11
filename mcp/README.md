@@ -69,12 +69,15 @@ Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Der 
 - ein Anbieter nur teilweise konfiguriert ist (z. B. nur `MCP_ENTRA_TENANT_ID`),
 - ein Anbieter zusammen mit `MCP_AUTH_DISABLED=true` gesetzt ist,
 - nur Entra konfiguriert ist und `MCP_RESOURCE` fehlt (die Entra-Audience ist keine abrufbare URL),
-- `MCP_ENTRA_TENANT_ID` keine GUID ist oder der Entra-Issuer kein v2.0-Issuer ist.
+- `MCP_ENTRA_TENANT_ID` keine GUID ist, der Entra-Issuer kein v2.0-Issuer `https://<host>/<Tenant-GUID>/v2.0` ist oder `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_ISSUER` verschiedene Tenants nennen,
+- `MCP_RESOURCE` (bzw. die Audience, aus der sie folgt) keine http(s)-URL mit dem Pfad `/mcp` ist.
+
+Werte werden um Leerzeichen gekürzt, ein leerer Wert gilt als nicht gesetzt. Die Tenant-GUID wird kleingeschrieben, wie Entra sie in `iss` schreibt.
 
 Das weicht bewusst von `ahbicht-functions` und `ahb-tabellen` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
 Das gilt auch für `MCP_ENABLE=false` (nur `/healthz`): Auch dann ist eine Auth-Konfiguration oder `MCP_AUTH_DISABLED=true` nötig.
 
-Ein Token wird anhand seines `iss` dem passenden Anbieter zugeordnet und dort vollständig geprüft: Signatur (JWKS des Anbieters), `iss`, `aud`, `exp`. Ein unbekannter Issuer oder eine fehlgeschlagene Prüfung ergibt 401 `invalid_token`.
+Ein Token wird anhand seines `iss` dem passenden Anbieter zugeordnet und dort vollständig geprüft: Signatur (JWKS des Anbieters), `iss`, `aud`, `exp` (ein Token ohne `exp` wird abgelehnt). Ein unbekannter Issuer oder eine fehlgeschlagene Prüfung ergibt 401 `invalid_token`.
 Die Protected-Resource-Metadaten (RFC 9728) nennen alle konfigurierten Issuer in `authorization_servers`, Auth0 zuerst.
 Ein Scope (`scp`) wird nicht verlangt, auch nicht bei Entra (wie bei `ahb-tabellen`): Issuer und Audience binden das Token an den Hochfrequenz-Tenant und diese API, und die Tools lesen nur BDEW-Daten. Wer den Zugriff auf zugewiesene Nutzer und Apps begrenzen will, aktiviert an der Enterprise-App der API "Zuweisung erforderlich".
 
