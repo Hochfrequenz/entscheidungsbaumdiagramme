@@ -53,7 +53,7 @@ Kein Präfix; jeder Feldname ist die Umgebungsvariable (Groß-/Kleinschreibung e
 | `MCP_AUTH0_AUDIENCE`        | Auth0-API-Identifier = kanonische MCP-URL, z. B. `https://ebd.hochfrequenz.app/mcp` (Pfad exakt `/mcp`)              | -              |
 | `MCP_ENTRA_TENANT_ID`       | Entra-Tenant-GUID; daraus der Issuer `https://login.microsoftonline.com/<tenant>/v2.0`                               | -              |
 | `MCP_ENTRA_AUDIENCE`        | `aud` der Entra-Access-Tokens: Client-ID (GUID) der API-App-Registrierung, nicht die `api://`-URI                    | -              |
-| `MCP_ENTRA_ISSUER`          | optional: Issuer statt des aus der Tenant-ID abgeleiteten (muss auf `/v2.0` enden)                                   | abgeleitet     |
+| `MCP_ENTRA_ISSUER`          | optional: Issuer statt des aus der Tenant-ID abgeleiteten, genau `https://<host>/<Tenant-GUID>/v2.0`                 | abgeleitet     |
 | `MCP_AUTH_DISABLED`         | `true`: `/mcp` ohne Authentifizierung (nur lokal; zusammen mit einer Auth0- oder Entra-Konfiguration ein Fehler)     | `false`        |
 | `MCP_RESOURCE`              | RFC-9728-Resource-Wert = kanonische MCP-URL (Pfad exakt `/mcp`); Pflicht, wenn nur Entra konfiguriert ist            | Auth0-Audience |
 | `MCP_ENABLE`                | `false`: nur `/healthz`, kein `/mcp`                                                                                 | `true`         |
@@ -70,9 +70,10 @@ Ohne Auth startet der Server nur mit `MCP_AUTH_DISABLED=true` (nur lokal!). Der 
 - ein Anbieter zusammen mit `MCP_AUTH_DISABLED=true` gesetzt ist,
 - nur Entra konfiguriert ist und `MCP_RESOURCE` fehlt (die Entra-Audience ist keine abrufbare URL),
 - `MCP_ENTRA_TENANT_ID` keine GUID ist, der Entra-Issuer kein v2.0-Issuer `https://<host>/<Tenant-GUID>/v2.0` ist oder `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_ISSUER` verschiedene Tenants nennen,
-- `MCP_RESOURCE` (bzw. die Audience, aus der sie folgt) keine http(s)-URL mit dem Pfad `/mcp` ist.
+- `MCP_ENTRA_AUDIENCE` keine GUID ist (v2-Tokens tragen als `aud` immer die Client-ID der API-App, nie die `api://`-URI oder eine Liste),
+- `MCP_RESOURCE` (bzw. die Audience, aus der sie folgt) keine http(s)-URL mit dem Pfad `/mcp` ist oder, wenn Auth0 konfiguriert ist, von `MCP_AUTH0_AUDIENCE` abweicht.
 
-Werte werden um Leerzeichen gekürzt, ein leerer Wert gilt als nicht gesetzt. Die Tenant-GUID wird kleingeschrieben, wie Entra sie in `iss` schreibt.
+Werte werden um Leerzeichen gekürzt, ein leerer Wert gilt als nicht gesetzt. Tenant- und Client-GUID sowie der Host des Issuers werden kleingeschrieben, wie Entra sie in die Tokens schreibt.
 
 Das weicht bewusst von `ahbicht-functions` und `ahb-tabellen` ab, wo eine fehlende Auth-Konfiguration Auth stillschweigend abschaltet: Eine vergessene Variable soll den Endpunkt nicht öffnen.
 Das gilt auch für `MCP_ENABLE=false` (nur `/healthz`): Auch dann ist eine Auth-Konfiguration oder `MCP_AUTH_DISABLED=true` nötig.
@@ -175,12 +176,8 @@ Einmalig je Umgebung im Auth0-Tenant (`auth.hochfrequenz.de`) anzulegen, wie bei
 - [ ] "Allow Offline Access" an der API aktivieren.
 - [ ] MCP-Clients per CIMD importieren (Client ID Metadata Document, keine DCR).
 
-## Entra-Übergabe-Checkliste
+## Entra
 
-Einmalig je Umgebung im Hochfrequenz-Tenant, wie bei `ahb-tabellen` (vgl. ADR 0002 in `agent_griddy`):
+Je Umgebung eine API-App-Registrierung im Hochfrequenz-Tenant, wie bei `ahb-tabellen` (vgl. ADR 0002 in `agent_griddy`): mit einem delegierten Scope (z. B. `mcp.read`) und `requestedAccessTokenVersion: 2` im Manifest, denn der Server nimmt nur v2-Tokens an (Issuer `https://login.microsoftonline.com/<tenant>/v2.0`, `aud` = Client-ID); v1-Tokens (`https://sts.windows.net/<tenant>/`) lehnt er ab. Client-Apps (z. B. Griddy) bekommen die Berechtigung auf den Scope mit tenantweitem Admin-Consent. Die Stacks setzen `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_AUDIENCE` (Client-ID der API-App); `EXPECT_ENTRA=1 mcp/scripts/verify-mcp.sh <url>` prüft, dass die Metadaten beide Issuer nennen.
 
-- [ ] API-App-Registrierung je Umgebung (Stage und Prod) mit einem delegierten Scope (z. B. `mcp.read`) anlegen.
-- [ ] Im Manifest der API-App `requestedAccessTokenVersion: 2` setzen (v2-Tokens: Issuer `https://login.microsoftonline.com/<tenant>/v2.0`, `aud` = Client-ID). v1-Tokens (`https://sts.windows.net/<tenant>/`) lehnt der Server ab.
-- [ ] Client-App(s) (z. B. Griddy) mit der Berechtigung auf den Scope, tenantweiter Admin-Consent.
-- [ ] `MCP_ENTRA_TENANT_ID` und `MCP_ENTRA_AUDIENCE` (Client-ID der API-App) im Stack `ebd` bzw. `ebd-stage` in hf-apps-collection setzen.
-- [ ] Nach dem Deployment: `EXPECT_ENTRA=1 mcp/scripts/verify-mcp.sh <url>` (Metadaten nennen beide Issuer).
+Die einmaligen Schritte bis zum Go-live stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).

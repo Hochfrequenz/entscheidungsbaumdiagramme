@@ -17,12 +17,12 @@ Env vars (no prefix; each field name IS its environment variable, case-insensiti
   * ``MCP_AUTH0_AUDIENCE``         the Auth0 API identifier == canonical MCP URI,
                                    e.g. ``https://ebd.hochfrequenz.app/mcp``
   * ``MCP_ENTRA_TENANT_ID``        Entra tenant GUID -> issuer ``https://login.microsoftonline.com/<tenant>/v2.0``
-  * ``MCP_ENTRA_AUDIENCE``         ``aud`` of the Entra access tokens; for v2 tokens the client-id GUID of the
-                                   API app registration (not the ``api://`` URI)
+  * ``MCP_ENTRA_AUDIENCE``         ``aud`` of the Entra v2 access tokens: the client-id GUID of the API app
+                                   registration (not the ``api://`` URI, no list); required to be a GUID
   * ``MCP_ENTRA_ISSUER``           optional override of the issuer derived from the tenant (``https://<host>/<tenant
                                    GUID>/v2.0``, e.g. for a national cloud); must agree with the tenant if both are set
   * ``MCP_RESOURCE``               RFC 9728 resource value, ``http(s)://<host>/mcp``; defaults to the first http(s)
-                                   audience (Auth0's)
+                                   audience (Auth0's); with Auth0 configured it must equal ``MCP_AUTH0_AUDIENCE``
   * ``MCP_ENABLE``                 set false to serve only ``/healthz`` (no ``/mcp``)
   * ``EBD_DATA_DIR``               directory of the machine-readable EBD data (one directory per format version,
                                    ``FVxxxx/E_xxxx.json``); defaults to ``/app/data`` (the image layout)
@@ -162,6 +162,16 @@ class McpSettings(BaseSettings):
             if tenant is None:
                 raise ValueError(f"MCP_ENTRA_TENANT_ID must be the tenant GUID, got {self.mcp_entra_tenant_id!r}.")
             self.mcp_entra_tenant_id = tenant
+        # the `aud` of a v2 access token (the only kind accepted, see the issuer check) is always the client id of
+        # the API app, a GUID in lower case; an api:// URI or a comma list would start fine and then 401 every token
+        assert self.mcp_entra_audience is not None  # noqa: S101 -- checked above
+        audience = _normalized_guid(self.mcp_entra_audience)
+        if audience is None:
+            raise ValueError(
+                "MCP_ENTRA_AUDIENCE must be the client-id GUID of the API app registration (the `aud` of v2 access "
+                f"tokens), not the api:// URI and not a list; got {self.mcp_entra_audience!r}."
+            )
+        self.mcp_entra_audience = audience
         if self.mcp_entra_issuer:
             self.mcp_entra_issuer = self._checked_entra_issuer(self.mcp_entra_issuer)
             if self.mcp_entra_tenant_id and self.mcp_entra_issuer != self._issuer_of_tenant(self.mcp_entra_tenant_id):
@@ -183,11 +193,17 @@ class McpSettings(BaseSettings):
         v1 tokens (``iss`` ``https://sts.windows.net/<tenant>/``) are not supported: the API app must issue v2 tokens.
         """
         parts = urlsplit(issuer.rstrip("/"))
+        try:
+            has_port = parts.port is not None
+        except ValueError:  # a non-numeric port
+            has_port = True
         segments = parts.path.split("/")  # "/<tenant>/v2.0" -> ["", "<tenant>", "v2.0"]
         tenant = _normalized_guid(segments[1]) if len(segments) == 3 else None  # noqa: PLR2004
         if (
             parts.scheme != "https"
             or not parts.hostname
+            or parts.username is not None
+            or has_port
             or parts.query
             or parts.fragment
             or tenant is None
@@ -197,7 +213,8 @@ class McpSettings(BaseSettings):
                 "MCP Entra issuer must be the https v2.0 issuer 'https://login.microsoftonline.com/<tenant GUID>/v2.0' "
                 f"(set requestedAccessTokenVersion=2 in the API app manifest); got {issuer!r}."
             )
-        return urlunsplit(("https", parts.netloc, f"/{tenant}{_ENTRA_V2_SUFFIX}", "", ""))
+        # hostname is lower-cased, as in the `iss` Entra issues
+        return urlunsplit(("https", parts.hostname, f"/{tenant}{_ENTRA_V2_SUFFIX}", "", ""))
 
     def _check_resource(self) -> None:
         if not self.mcp_resource and not any(_is_http_url(p.audience) for p in self.auth_providers):
@@ -218,6 +235,13 @@ class McpSettings(BaseSettings):
             raise ValueError(
                 "MCP audience/resource must be the canonical MCP URI ending in exactly '/mcp' "
                 f"(e.g. https://<host>/mcp); got path {resource.path!r}."
+            )
+        # MCP clients ask Auth0 for a token for the advertised resource, and Auth0 puts its API identifier into
+        # `aud`: a resource other than the Auth0 audience would start fine and then 401 every customer token
+        if self.mcp_auth0_audience and self.resource_uri != self.mcp_auth0_audience:
+            raise ValueError(
+                f"MCP_RESOURCE ({self.resource_uri}) must equal MCP_AUTH0_AUDIENCE ({self.mcp_auth0_audience}): "
+                "the Auth0 API identifier is the canonical MCP URI. Leave MCP_RESOURCE unset or make them agree."
             )
 
     @property
