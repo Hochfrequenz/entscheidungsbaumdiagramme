@@ -310,7 +310,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "Der EBD-Baum, optional gefiltert durch angenommene Antworten (assume). view=summary (Default): "
-            "Metadaten, PIDs, Bemerkung, Schrittanzahl, alle Ergebnis-Codes, Mehrschritt-Anweisungen; "
+            "Metadaten, PIDs (null: FV ohne PID-Zuordnung; []: keine PID), Bemerkung, Schrittanzahl, "
+            "alle Ergebnis-Codes, Mehrschritt-Anweisungen; "
             "view=questions: alle Prüffragen (Schrittnummer, Frage, is_decision) ohne Zweige und Codes - empfohlener "
             "Einstieg, um Annahmen zu finden; view=step: ein Schritt per step_number; view=full nur auf "
             "ausdrücklichen Wunsch - groß. Mit assume zeigt jede view nur, was unter den Annahmen erreichbar bleibt; "

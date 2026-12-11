@@ -132,7 +132,8 @@ class GetEbdResponse(_Model):
     hints: list[str] = []
     # summary
     remark: str | None = None
-    # null: the format version has no Prüfidentifikator mapping (unknown); []: mapping exists, no PID refers to this EBD
+    # summary: null = the format version has no Prüfidentifikator mapping (unknown), [] = mapping exists but no PID
+    # refers to this EBD; always null in the other views
     pruefidentifikatoren: list[Pruefidentifikator] | None = None
     result_codes: list[str] | None = None
     # summary, step (relevant ones) and full

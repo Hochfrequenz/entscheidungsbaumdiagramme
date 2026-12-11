@@ -534,6 +534,8 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
         )
     if view == "step":
         return _step_view(store, fv, table, step_number, hints, what_if)
+    # The data has null both for "no mapping" and for "no PID" (ebd_toolchain main.py, ebd_to_pruefis.get(ebd_key));
+    # whether the format version has a mapping at all tells them apart until the toolchain writes [] itself.
     has_mapping = store.has_pid_mapping(fv)
     pids = [str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []] if has_mapping else None
     response = GetEbdResponse(
