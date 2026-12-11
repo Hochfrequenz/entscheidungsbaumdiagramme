@@ -65,6 +65,10 @@ jobs:
           tags: |
             type=match,pattern=mcp-v(.*),group=1,value=${{ github.event.release.tag_name }}
             type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+          # title and description default to the repository's (the web app's); say what this image is
+          labels: |
+            org.opencontainers.image.title=entscheidungsbaumdiagramme-mcp
+            org.opencontainers.image.description=Read-only MCP server for the BDEW EBDs (same data as ebd.hochfrequenz.app)
 
       - name: Build and push
         id: push
