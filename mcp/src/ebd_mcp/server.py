@@ -271,8 +271,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "Volltextsuche über Name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, Hinweise und "
-            "Mehrschritt-Anweisungen; alle Wörter müssen in einem EBD vorkommen. Liefert Treffer-Snippets, keine "
-            "Volldokumente. Fallback, wenn keine PID bekannt ist." + _FV_RULE
+            "Mehrschritt-Anweisungen; alle Wörter müssen in einem EBD vorkommen. Groß-/Kleinschreibung und Umlaute "
+            "egal; ein Wort ab 4 Zeichen trifft auch als Wortanfang ('Anmeld' → 'Anmeldung'), eine Endung "
+            "-en/-n/-e/-s wird für die Grundform abgeschnitten ('Kündigungen' → 'Kündigung'), Umlaut-Plurale "
+            "('Verträge') nicht. Liefert Treffer-Snippets, keine Volldokumente. Fallback, wenn keine PID bekannt "
+            "ist." + _FV_RULE
         ),
     )
     def search_ebds(

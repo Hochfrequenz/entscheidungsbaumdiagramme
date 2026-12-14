@@ -182,6 +182,14 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
         assert "[] = Schritt ohne Ja/Nein-Entscheidung" in (tools[name].description or ""), name
 
 
+def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None:
+    """Issue #806: the client learns that word starts and inflected forms match, umlaut plurals do not."""
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    description = tools["search_ebds"].description or ""
+    for fragment in ("'Anmeld'", "'Kündigungen'", "'Verträge'"):
+        assert fragment in description, fragment
+
+
 def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
     texts = [

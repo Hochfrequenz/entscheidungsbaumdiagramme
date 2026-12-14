@@ -203,6 +203,31 @@ def test_pruefidentifikatoren_null_vs_empty_on_real_data(real_store: EbdStore) -
     assert without.pruefidentifikatoren == []
 
 
+def _search_codes(store: EbdStore, query: str) -> set[str]:
+    resp = search_ebds(store, _TODAY, query, _FV, limit=100)
+    assert isinstance(resp, SearchResponse)
+    return {hit.brief.ebd_code for hit in resp.hits}
+
+
+def test_inflected_search_words_on_real_data(real_store: EbdStore) -> None:
+    """Issue #806: plural/genitive search words find the EBDs with the base form."""
+    assert _search_codes(real_store, "Kündigungen") == {"E_0200", "E_0607", "E_0614", "E_2000", "E_3001"}
+    assert _search_codes(real_store, "Marktlokationen Anmeldungen") == _search_codes(
+        real_store, "Marktlokation Anmeldung"
+    )
+    assert _search_codes(real_store, "Zählers") == {"E_0523", "E_0594"}
+
+
+def test_inflected_search_words_negatives_on_real_data(real_store: EbdStore) -> None:
+    """Issue #806: the stem is no prefix: 'Zähler(s)' finds no EBD that only has 'Zählpunkt'; MaBiS/Status unchanged."""
+    zaehlpunkt = _search_codes(real_store, "Zählpunkt")
+    assert zaehlpunkt
+    for query in ("Zähler", "Zählers", "Zählern"):
+        assert not (_search_codes(real_store, query) & zaehlpunkt - {"E_0523", "E_0594"}), query
+    assert _search_codes(real_store, "Status") == {"E_0053", "E_0059", "E_0075", "E_0218"}
+    assert len(_search_codes(real_store, "MaBiS")) == 100  # limit; MaBiS stays a prefix/exact match
+
+
 def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
     """The example of the tool descriptions: a feeder (step 10 = Nein), additionally an EEG plant (405/605/805)."""
     feeder = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False})
