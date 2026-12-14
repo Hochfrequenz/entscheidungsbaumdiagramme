@@ -493,6 +493,8 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
     hints: list[str],
     what_if: _WhatIf | None = None,
 ) -> GetEbdResponse | ToolError:
+    if not table.rows:
+        return _no_table(fv, table, "steps")
     if step_number is None or _step_key(step_number) == "":
         return ToolError(
             error="missing_step_number",
