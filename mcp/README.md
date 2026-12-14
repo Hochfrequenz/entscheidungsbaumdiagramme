@@ -4,7 +4,7 @@ Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenles
 Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
 Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per OAuth 2.1 (Resource Server) mit Auth0 für Kunden und/oder Microsoft Entra ID für Kollegen (Hochfrequenz-SSO), wie `ahb-tabellen`.
 
-Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt wie die ganze Website eine Anmeldung voraus).
+Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (ohne Anmeldung lesbar).
 
 ## Tools
 

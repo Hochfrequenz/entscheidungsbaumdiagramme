@@ -1,6 +1,8 @@
 <script lang="ts">
   import { browser } from "$app/environment";
   import { base } from "$app/paths";
+  import { CopyButton, Tabs } from "$lib/components";
+  import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
 
   const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
   // Prod and stage each serve their own MCP server under /mcp on the app's hostname, so show
@@ -11,7 +13,56 @@
   const mcpUrl = onOwnHost ? `${window.location.origin}/mcp` : PROD_MCP_URL;
   // "ebd" on prod, "ebd-stage" on stage, so both can be registered side by side
   const serverName = onOwnHost ? window.location.hostname.split(".")[0] : "ebd";
+
+  // Only clients verified against this server belong in the tab lists below
+  // (Claude, Claude Code, VS Code, opencode); verifying issue: Hochfrequenz/hf-apps-collection#72.
+  const clientTabs = [
+    { id: "claude", label: "Claude" },
+    { id: "claude-code", label: "Claude Code" },
+    { id: "vscode", label: "VS Code" },
+    { id: "opencode", label: "opencode" },
+  ];
+
   const claudeCodeCommand = `claude mcp add --transport http ${serverName} ${mcpUrl}`;
+  const familyClaudeCode = MCP_FAMILY.map(
+    (e) => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`,
+  ).join("\n");
+  const familyVsCode = JSON.stringify(
+    {
+      servers: Object.fromEntries(
+        MCP_FAMILY.map((e) => [e.slug, { type: "http", url: e.mcpUrl }]),
+      ),
+    },
+    null,
+    2,
+  );
+  const familyOpencode = JSON.stringify(
+    {
+      $schema: "https://opencode.ai/config.json",
+      mcp: Object.fromEntries(
+        MCP_FAMILY.map((e) => [
+          e.slug,
+          { type: "remote", url: e.mcpUrl, enabled: true },
+        ]),
+      ),
+    },
+    null,
+    2,
+  );
+  const ownVsCode = JSON.stringify(
+    { servers: { [serverName]: { type: "http", url: mcpUrl } } },
+    null,
+    2,
+  );
+  const ownOpencode = JSON.stringify(
+    {
+      $schema: "https://opencode.ai/config.json",
+      mcp: { [serverName]: { type: "remote", url: mcpUrl, enabled: true } },
+    },
+    null,
+    2,
+  );
+  const opencodeAuth = `opencode mcp auth ${serverName}`;
 </script>
 
 <svelte:head>
@@ -23,101 +74,142 @@
     class="rounded-3xl bg-secondary p-6 sm:p-10 shadow-md w-full max-w-2xl text-black/70"
   >
     <h1 class="text-3xl pb-3">MCP-Integration</h1>
-    <h2 class="text-lg border-b-2 border-primary pb-3 mb-5 uppercase">
-      EBDs in deinem KI-Assistenten
-    </h2>
 
-    <p class="leading-relaxed mb-4">
-      Die Entscheidungsbaumdiagramme stehen zusätzlich als
-      <strong>MCP-Server</strong> (Model Context Protocol) bereit. Damit kannst du
-      die EBD-Daten direkt in deinem KI-Assistenten, etwa Claude, abfragen, ohne diese
-      Website zu öffnen.
-    </p>
-
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
-      Was du damit tun kannst
-    </h3>
-    <p class="leading-relaxed mb-2">
-      Kurz gesagt: <strong
-        >alles, was du auf dieser Website nachschlagen kannst, geht auch per MCP</strong
-      >, nur eben direkt in deinem KI-Assistenten. Zum Beispiel:
-    </p>
-    <ul class="list-disc list-outside pl-5 space-y-1 marker:text-primary">
-      <li>EBDs per Prüfidentifikator oder Name finden,</li>
-      <li>einen Entscheidungsbaum Schritt für Schritt lesen,</li>
-      <li>nachsehen, wo ein Ergebnis-Code vorkommt,</li>
-      <li>prüfen, ob ein Ergebnis-Code dich in deiner Rolle treffen kann.</li>
-    </ul>
-    <p class="text-sm mt-2 opacity-70">
-      Der MCP-Server ist wie diese Website kostenfrei nutzbar. Du musst dich
-      lediglich anmelden.
-    </p>
-
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
+    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">
       Server-Adresse
-    </h3>
-    <p class="leading-relaxed mb-2">
-      Trage in deinem KI-Tool die folgende Adresse als Remote- bzw.
-      HTTP-MCP-Server ein:
-    </p>
-    <pre
-      class="rounded-xl bg-white border border-primary px-3 py-2 font-mono text-sm overflow-x-auto"><code
-        >{mcpUrl}</code
-      ></pre>
+    </h2>
+    <div
+      class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+    >
+      <code class="font-mono text-sm overflow-x-auto flex-grow">{mcpUrl}</code>
+      <CopyButton text={mcpUrl} />
+    </div>
     <p class="text-sm mt-2 opacity-70">
-      Beim ersten Verbinden öffnet sich ein Anmeldefenster. Melde dich dort mit
-      deinem gewohnten Hochfrequenz-Konto an (dasselbe Login wie für diese
-      Website).
+      Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für
+      diese App.
     </p>
 
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
-      Einrichtung in deinem KI-Tool
-    </h3>
-    <ul class="space-y-4">
-      <li>
-        <strong>claude.ai</strong> und Claude Desktop: Einstellungen → Konnektoren
-        → Custom Connector hinzufügen und die Server-Adresse als URL eintragen.
-      </li>
-      <li>
-        <strong>Claude Code</strong> (Terminal):
-        <pre
-          class="mt-1 rounded-xl bg-white border border-primary px-3 py-2 font-mono text-sm overflow-x-auto"><code
+    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Alle fünf</h2>
+    <Tabs tabs={clientTabs} name="alle-fuenf" let:active>
+      {#if active === "claude"}
+        <p class="mb-2 text-sm">
+          Als Custom Connectors hinzufügen (Einstellungen → Konnektoren):
+        </p>
+        <ul class="space-y-2">
+          {#each MCP_FAMILY as e (e.slug)}
+            <li>
+              <strong>{e.displayName}</strong>
+              <div
+                class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+              >
+                <code class="font-mono text-sm overflow-x-auto flex-grow"
+                  >{e.mcpUrl}</code
+                >
+                <CopyButton text={e.mcpUrl} />
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        {@const block =
+          active === "claude-code"
+            ? familyClaudeCode
+            : active === "vscode"
+              ? familyVsCode
+              : familyOpencode}
+        <div
+          class="relative rounded-xl bg-white border border-primary px-3 py-2"
+        >
+          <div class="absolute top-1 right-1">
+            <CopyButton text={block} />
+          </div>
+          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
+              >{block}</code
+            ></pre>
+        </div>
+      {/if}
+    </Tabs>
+
+    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Einrichtung</h2>
+    <Tabs tabs={clientTabs} name="einrichtung" let:active>
+      {#if active === "claude"}
+        <p>
+          <strong>claude.ai</strong> und Claude Desktop: Einstellungen → Konnektoren
+          → Custom Connector hinzufügen und die Server-Adresse als URL eintragen.
+        </p>
+      {:else if active === "claude-code"}
+        <p class="mb-1"><strong>Claude Code</strong> (Terminal):</p>
+        <div
+          class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+        >
+          <code class="font-mono text-sm overflow-x-auto flex-grow"
             >{claudeCodeCommand}</code
-          ></pre>
+          >
+          <CopyButton text={claudeCodeCommand} />
+        </div>
         <p class="text-sm mt-1 opacity-70">
           Danach im Claude-Prompt <code class="font-mono">/mcp</code> öffnen und „Authenticate“
           wählen (öffnet das Login-Fenster).
         </p>
-      </li>
-    </ul>
+      {:else if active === "vscode"}
+        <p class="mb-1">
+          In <code class="font-mono">.vscode/mcp.json</code> eintragen:
+        </p>
+        <div
+          class="relative rounded-xl bg-white border border-primary px-3 py-2"
+        >
+          <div class="absolute top-1 right-1">
+            <CopyButton text={ownVsCode} />
+          </div>
+          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
+              >{ownVsCode}</code
+            ></pre>
+        </div>
+      {:else}
+        <p class="mb-1">
+          In die opencode-Konfiguration (<code class="font-mono"
+            >opencode.json</code
+          >) eintragen:
+        </p>
+        <div
+          class="relative rounded-xl bg-white border border-primary px-3 py-2"
+        >
+          <div class="absolute top-1 right-1">
+            <CopyButton text={ownOpencode} />
+          </div>
+          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
+              >{ownOpencode}</code
+            ></pre>
+        </div>
+        <p class="mt-2 mb-1">Danach anmelden:</p>
+        <div
+          class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+        >
+          <code class="font-mono text-sm overflow-x-auto flex-grow"
+            >{opencodeAuth}</code
+          >
+          <CopyButton text={opencodeAuth} />
+        </div>
+      {/if}
+    </Tabs>
 
-    <h3 class="font-semibold uppercase tracking-wide mt-6 mb-2">
-      Weitere MCP-Server
-    </h3>
-    <p class="leading-relaxed">
-      <a
-        href="https://ahb-tabellen.hochfrequenz.app/mcp-integration"
-        class="underline hover:no-underline"
-        target="_blank"
-        rel="noopener noreferrer">AHB-Tabellen</a
-      >,
-      <a
-        href="https://bedingungsbaum.hochfrequenz.app/mcp-info"
-        class="underline hover:no-underline"
-        target="_blank"
-        rel="noopener noreferrer">Bedingungsbaum</a
-      >
-      und
-      <a
-        href="https://fristenkalender.hochfrequenz.app/mcp-integration/"
-        class="underline hover:no-underline"
-        target="_blank"
-        rel="noopener noreferrer">Fristenkalender</a
-      >
-      haben eigene MCP-Server. Dort steht jeweils, wie du sie einbindest.
+    <p class="mt-8 text-sm">
+      {#each MCP_FAMILY as e, i (e.slug)}
+        {#if i > 0}<span aria-hidden="true">{" · "}</span>{/if}
+        {#if e.slug === OWN_SLUG}
+          <span aria-current="page" class="font-semibold">{e.label}</span>
+        {:else}
+          <a
+            href={e.infoUrl}
+            class="underline hover:no-underline"
+            target="_blank"
+            rel="noopener noreferrer">{e.label}</a
+          >
+        {/if}
+      {/each}
     </p>
 
-    <div class="mt-8 pt-4 border-t-2 border-dashed border-primary">
+    <div class="mt-4 pt-4 border-t-2 border-dashed border-primary">
       <a href="{base}/" class="text-sm hover:underline">
         ← Zurück zur Startseite
       </a>
