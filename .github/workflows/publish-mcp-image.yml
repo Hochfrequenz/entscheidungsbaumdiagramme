@@ -102,3 +102,58 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           DIGEST: ${{ steps.push.outputs.digest }}
+
+      # Hand the release to the platform (hf-apps-collection ADR-0027, docs/RELEASING.md): its
+      # "Deploy image" workflow opens one auto-merging bump PR — stage for a pre-release, stage + prod
+      # for a release — and Dockhand deploys what reaches main. The trigger app may only *start*
+      # that workflow (Actions: write); it cannot change anything in hf-apps-collection itself.
+      # Skipped until the app is set up for this repository, so a release never fails on a
+      # missing deploy key.
+      # The MCP server is released on its own (mcp-vX.Y.Z), so it sends its own request, with the
+      # image tag (X.Y.Z), not the release tag. If the web app is released in the same minutes, its
+      # deploy PR and this one are both open; hf-apps-collection's update-deploy-prs.yml brings the
+      # second up to date once the first merges.
+
+      - name: Token to trigger the platform deploy
+        id: trigger
+        if: vars.HF_APPS_DEPLOY_TRIGGER_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.HF_APPS_DEPLOY_TRIGGER_APP_ID }}
+          private-key: ${{ secrets.HF_APPS_DEPLOY_TRIGGER_PRIVATE_KEY }}
+          owner: Hochfrequenz
+          repositories: hf-apps-collection
+          # Narrow the token to what the step needs, whatever else the app may be granted later.
+          permission-actions: write
+
+      - name: Request the platform deploy
+        if: steps.trigger.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.trigger.outputs.token }}
+          TAG: ${{ steps.version.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push: '$DIGEST'"; exit 1; }
+          gh workflow run deploy-image.yml --repo Hochfrequenz/hf-apps-collection --ref main \
+            -f image="${REGISTRY}/${IMAGE_NAME}" \
+            -f tag="$TAG" \
+            -f digest="$DIGEST" \
+            -f prerelease="$PRERELEASE" \
+            -f source="$RELEASE_URL"
+          {
+            echo
+            echo "Deploy requested: [hf-apps-collection → Deploy image](https://github.com/Hochfrequenz/hf-apps-collection/actions/workflows/deploy-image.yml)."
+            if [ "$PRERELEASE" = "true" ]; then
+              echo "Pre-release: stage only."
+            else
+              echo "Release: stage and prod, in one PR that merges itself."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note the skipped deploy
+        if: steps.trigger.outcome == 'skipped'
+        run: |
+          echo "::notice::HF_APPS_DEPLOY_TRIGGER_APP_ID is not set for this repository — no platform deploy requested. Deploy by hand: hf-apps-collection, Actions → Deploy image."
