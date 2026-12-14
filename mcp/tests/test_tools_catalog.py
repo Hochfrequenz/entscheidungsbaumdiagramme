@@ -601,9 +601,14 @@ def test_get_ebd_without_table_says_so_once_in_every_view(
     assert resp.hints.count(_NO_TABLE_HINT) == 1
 
 
-def test_get_ebd_without_table_step_view_has_no_table_hint(store: EbdStore) -> None:
-    resp = tools.get_ebd(store, TODAY, "E_2000", view="step")
-    assert _NO_TABLE_HINT not in resp.hints
+@pytest.mark.parametrize("step_number", [None, "", "10"])
+def test_get_ebd_without_table_step_view_is_no_table_error(store: EbdStore, step_number: str | None) -> None:
+    """Without a table there are no step numbers: no missing_step_number/unknown_step with empty candidates."""
+    resp = tools.get_ebd(store, TODAY, "E_2000", view="step", step_number=step_number)
+    assert isinstance(resp, ToolError)
+    assert resp.error == "no_table"
+    assert resp.message.startswith("E_2000 (FV2610) has no decision table and therefore no steps.")
+    assert resp.candidates == []
 
 
 @pytest.mark.parametrize("view", ["summary", "questions", "full"])
