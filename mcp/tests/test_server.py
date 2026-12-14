@@ -186,7 +186,7 @@ def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None
     """Issue #806: the client learns that word starts and inflected forms match, umlaut plurals do not."""
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
     description = tools["search_ebds"].description or ""
-    for fragment in ("'Anmeld'", "'Kündigungen'", "'Verträge'", "mind. 5 Zeichen"):
+    for fragment in ("'Anmeld'", "'Kündigungen'", "'Kunden' → 'Kunde'", "'Verträge'", "mind. 5 Zeichen"):
         assert fragment in description, fragment
 
 
