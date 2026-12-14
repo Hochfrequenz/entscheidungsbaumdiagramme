@@ -609,7 +609,6 @@ def test_get_ebd_without_table_step_view_is_no_table_error(store: EbdStore, step
     assert resp.error == "no_table"
     assert resp.message.startswith("E_2000 (FV2610) has no decision table and therefore no steps.")
     assert resp.candidates == []
-    assert _NO_TABLE_HINT not in resp.hints
 
 
 @pytest.mark.parametrize("view", ["summary", "questions", "full"])

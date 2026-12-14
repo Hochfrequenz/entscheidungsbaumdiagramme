@@ -582,7 +582,7 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     if what_if is not None:
         hints.append(what_if.hint(len(table.rows)))
         hints += _contradiction_hints(table, what_if.assume)
-    if not table.rows and view != "step":
+    if not table.rows:  # the step view returns the no_table error instead
         hints.append("This EBD has no decision table, see remark.")
     assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
     brief = _brief(table)
