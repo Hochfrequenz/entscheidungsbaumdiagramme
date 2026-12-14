@@ -88,6 +88,7 @@ def test_inflected_query_token_matches_its_stem(query_token: str, text_token: st
         pytest.param("kunden", "kund", id="stem-under-5-unused-even-with-fallback"),
         pytest.param("kunden", "kundin", id="fallback-stem-is-no-prefix"),
         pytest.param("werten", "wertung", id="fallback-stem-is-no-prefix-2"),
+        pytest.param("sonstigen", "sonstiges", id="fallback-only-if-longest-ending-is-too-short"),
     ],
 )
 def test_inflected_query_token_negatives(query_token: str, text_token: str) -> None:

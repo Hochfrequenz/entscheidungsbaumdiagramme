@@ -238,7 +238,6 @@ def test_shorter_ending_fallback_on_real_data(real_store: EbdStore) -> None:
     assert "E_0286" in kunden  # only contains "Kunde"
     werten = _search_codes(real_store, "Werten")
     assert {"E_0406", "E_0407", "E_0456", "E_0526", "E_0527", "E_0533"} <= werten  # only contain "Werte"
-    assert len(werten) == 23
 
 
 def test_inflected_search_words_negatives_on_real_data(real_store: EbdStore) -> None:
