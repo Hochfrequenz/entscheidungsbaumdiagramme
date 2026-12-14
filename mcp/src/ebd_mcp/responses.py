@@ -132,6 +132,8 @@ class GetEbdResponse(_Model):
     hints: list[str] = []
     # summary
     remark: str | None = None
+    # summary: null = the format version has no Prüfidentifikator mapping (unknown), [] = mapping exists but no PID
+    # refers to this EBD; always null in the other views
     pruefidentifikatoren: list[Pruefidentifikator] | None = None
     result_codes: list[str] | None = None
     # summary, step (relevant ones) and full
@@ -159,7 +161,11 @@ class StepAnswer(_Model):
 
 
 class CertainStep(_Model):
-    """A step that every route to the outcome passes, with the answers given there (question: questions map)."""
+    """A step that lies on every route to the outcome (question: questions map).
+
+    ``answers`` are the answers that can lead to the outcome from there: one answer = it is fixed, both = either
+    answer is possible, ``[]`` = a step without a yes/no decision.
+    """
 
     step_number: str
     answers: list[Literal["ja", "nein"]]
