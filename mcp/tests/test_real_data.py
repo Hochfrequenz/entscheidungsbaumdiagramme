@@ -13,9 +13,16 @@ from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.outcomes import explain
-from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.responses import (
+    EbdListResponse,
+    ExplainResponse,
+    GetEbdResponse,
+    ResultCodeResponse,
+    SearchResponse,
+    ToolError,
+)
 from ebd_mcp.store import EbdStore
-from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
+from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, list_ebds, search_ebds
 
 _TODAY = date(2026, 12, 1)
 _FV = EdifactFormatVersion.FV2610
@@ -269,3 +276,51 @@ def test_questions_view_is_small_on_real_data(real_store: EbdStore, real_data_di
     result = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
     assert isinstance(result, GetEbdResponse)
     assert len(result.model_dump_json().encode("utf-8")) < 0.5 * size
+
+
+def test_real_list_ebds_role_that_is_no_abbreviation_names_the_roles(real_store: EbdStore) -> None:
+    resp = list_ebds(real_store, _TODAY, role="Netzbetreiber")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, BKV, BTR, ESA, LF, MGV, MSB, N/A, NB, ÜNB." in (
+        resp.hints
+    )
+    matching = list_ebds(real_store, _TODAY, role="NB")
+    assert isinstance(matching, EbdListResponse)
+    assert matching.total > 0
+    assert not any(h.startswith("No EBD of") for h in matching.hints)
+
+
+def test_real_list_ebds_unknown_chapter_names_the_chapters(real_store: EbdStore) -> None:
+    resp = list_ebds(real_store, _TODAY, chapter="Foo")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    hint = next(h for h in resp.hints if h.startswith("No EBD of FV2610 has a chapter containing 'Foo'; chapters: "))
+    assert "GPKE" in hint
+    assert "MaBiS" in hint
+
+
+def test_real_search_with_role_that_excludes_everything_hints_at_the_roles(real_store: EbdStore) -> None:
+    resp = search_ebds(real_store, _TODAY, "Anmeldung", role="Lieferant")
+    assert isinstance(resp, SearchResponse)
+    assert resp.total == 0
+    assert any(h.startswith("No EBD of FV2610 has role 'Lieferant'; roles: BIKO, BKV") for h in resp.hints)
+    assert not any("fewer or shorter words" in h for h in resp.hints)
+    nothing_found = search_ebds(real_store, _TODAY, "xyzzyunknown", role="NB")
+    assert isinstance(nothing_found, SearchResponse)
+    assert any("fewer or shorter words" in h for h in nothing_found.hints)
+
+
+def test_real_get_ebd_step_without_step_number(real_store: EbdStore) -> None:
+    resp = get_ebd(real_store, _TODAY, "E_0622", view="step")
+    assert isinstance(resp, ToolError)
+    assert resp.hints == ["Use view='questions' (compact) or view='full' to see the step numbers."]
+
+
+@pytest.mark.parametrize("view", ["summary", "questions", "full"])
+def test_real_get_ebd_without_table_says_so_once(
+    real_store: EbdStore, view: Literal["summary", "questions", "full"]
+) -> None:
+    resp = get_ebd(real_store, _TODAY, "E_3005", view=view)
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.hints.count("This EBD has no decision table, see remark.") == 1
