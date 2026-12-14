@@ -64,6 +64,9 @@ def test_prefix_only_for_long_tokens(store: EbdStore) -> None:
         pytest.param("zaehlern", "zaehler", id="dative-n"),
         pytest.param("pruefschritte", "pruefschritt", id="plural-e"),
         pytest.param("pruefschritte", "pruefschritten", id="stem-plus-en"),
+        pytest.param("kunden", "kunde", id="fallback-to-shorter-ending"),
+        pytest.param("kunden", "kundes", id="fallback-stem-plus-ending"),
+        pytest.param("werten", "werte", id="fallback-to-shorter-ending-2"),
     ],
 )
 def test_inflected_query_token_matches_its_stem(query_token: str, text_token: str) -> None:
@@ -82,7 +85,10 @@ def test_inflected_query_token_matches_its_stem(query_token: str, text_token: st
         pytest.param("daten", "dat", id="short-word"),
         pytest.param("anmeldungenen", "anmeldung", id="only-one-ending-cut"),
         pytest.param("kuendigungen", "kuendigun", id="text-shorter-than-stem"),
-        pytest.param("kunden", "kunde", id="longest-ending-leaves-under-5-no-fallback"),
+        pytest.param("kunden", "kund", id="stem-under-5-unused-even-with-fallback"),
+        pytest.param("kunden", "kundin", id="fallback-stem-is-no-prefix"),
+        pytest.param("werten", "wertung", id="fallback-stem-is-no-prefix-2"),
+        pytest.param("sonstigen", "sonstiges", id="fallback-only-if-longest-ending-is-too-short"),
     ],
 )
 def test_inflected_query_token_negatives(query_token: str, text_token: str) -> None:

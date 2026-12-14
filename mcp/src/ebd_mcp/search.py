@@ -5,13 +5,14 @@ Matching rules:
 - Both are split into tokens with ``\\w+``.
 - A query token matches a text token if both are equal, or - for query tokens of at least 4 characters - if the query
   token is a prefix of the text token ("Anmeld" finds "Anmeldung"). Shorter tokens must match exactly.
-- Inflected query tokens: the longest of the endings "en", "n", "e", "s" that the query token ends in is cut off,
-  once; if at least 5 characters remain (no fallback to a shorter ending: "Kunden" has no stem), the query token also
-  matches a text token that is exactly this stem or the stem plus one of these endings ("Kündigungen" finds
-  "Kündigung", "Zählers" finds "Zähler"). The stem is no prefix: "Zählers" does not find "Zählpunkt", "Kündigungen"
-  not "Kündigungstermin". There is no "er" ending, so "Zähler" stays "Zähler";
-  stems under 5 characters are not used, so "MaBiS" does not become "mabi". Umlaut plurals ("Verträge") and
-  suspended hyphens ("Mehr-/Mindermengen" for "Mehrmengen") are not covered.
+- Inflected query tokens: the longest of the endings "en", "n", "e", "s" that the query token ends in and that leaves
+  at least 5 characters is cut off, once, giving its stem ("Kunden" -> "kunde": "kund" from "en" is too short, so "n"
+  is cut; "Sonstigen" -> only "sonstig"). The query token also matches a text token that is exactly the stem or the
+  stem plus one of these endings ("Kündigungen" finds "Kündigung", "Kunden" finds "Kunde", "Zählers" finds "Zähler").
+  A stem is no prefix:
+  "Zählers" does not find "Zählpunkt", "Kündigungen" not "Kündigungstermin", "Kunden" not "Kundin". There is no "er"
+  ending, so "Zähler" stays "Zähler"; stems under 5 characters are not used, so "MaBiS" does not become "mabi".
+  Umlaut plurals ("Verträge") and suspended hyphens ("Mehr-/Mindermengen" for "Mehrmengen") are not covered.
 - All query tokens must occur somewhere in the same EBD (in any field).
 - EBD score: sum of field weights over (query token, field) pairs; a token counts once per field.
   Weights: ebd_name 3, question 2, result_code 3 (exact match), all other fields 1.
@@ -99,11 +100,10 @@ def tokenize(text: str) -> list[str]:
 
 
 def _stem(query_token: str) -> str | None:
-    """The query token without its inflection ending (the longest that fits, once), if at least 5 characters remain."""
+    """The query token without the longest inflection ending (cut once) that leaves at least 5 characters, or None."""
     for ending in _ENDINGS:
-        if query_token.endswith(ending):
-            stem = query_token[: -len(ending)]
-            return stem if len(stem) >= _STEM_MIN_LENGTH else None
+        if query_token.endswith(ending) and len(query_token) - len(ending) >= _STEM_MIN_LENGTH:
+            return query_token[: -len(ending)]
     return None
 
 
