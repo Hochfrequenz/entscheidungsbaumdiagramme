@@ -5,6 +5,13 @@ Matching rules:
 - Both are split into tokens with ``\\w+``.
 - A query token matches a text token if both are equal, or - for query tokens of at least 4 characters - if the query
   token is a prefix of the text token ("Anmeld" finds "Anmeldung"). Shorter tokens must match exactly.
+- Inflected query tokens: the longest of the endings "en", "n", "e", "s" that the query token ends in is cut off,
+  once; if at least 5 characters remain (no fallback to a shorter ending: "Kunden" has no stem), the query token also
+  matches a text token that is exactly this stem or the stem plus one of these endings ("Kündigungen" finds
+  "Kündigung", "Zählers" finds "Zähler"). The stem is no prefix: "Zählers" does not find "Zählpunkt", "Kündigungen"
+  not "Kündigungstermin". There is no "er" ending, so "Zähler" stays "Zähler";
+  stems under 5 characters are not used, so "MaBiS" does not become "mabi". Umlaut plurals ("Verträge") and
+  suspended hyphens ("Mehr-/Mindermengen" for "Mehrmengen") are not covered.
 - All query tokens must occur somewhere in the same EBD (in any field).
 - EBD score: sum of field weights over (query token, field) pairs; a token counts once per field.
   Weights: ebd_name 3, question 2, result_code 3 (exact match), all other fields 1.
@@ -23,6 +30,8 @@ Field = Literal["ebd_name", "chapter", "section", "remark", "question", "result_
 _WEIGHTS: dict[str, float] = {"ebd_name": 3, "question": 2, "result_code": 3}
 _DEFAULT_WEIGHT = 1.0
 _PREFIX_MIN_LENGTH = 4
+_ENDINGS = ("en", "n", "e", "s")  # longest first; deliberately no "er" (Zähler -> Zähl would find Zählpunkt)
+_STEM_MIN_LENGTH = 5
 _SNIPPET_RADIUS = 60
 _UMLAUTS = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
 _TOKEN = re.compile(r"\w+")
@@ -89,10 +98,28 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN.findall(_fold(text)[0])
 
 
-def _token_matches(query_token: str, text_token: str) -> bool:
+def _stem(query_token: str) -> str | None:
+    """The query token without its inflection ending (the longest that fits, once), if at least 5 characters remain."""
+    for ending in _ENDINGS:
+        if query_token.endswith(ending):
+            stem = query_token[: -len(ending)]
+            return stem if len(stem) >= _STEM_MIN_LENGTH else None
+    return None
+
+
+def _matches(query_token: str, stem: str | None, text_token: str) -> bool:
+    """Whether the query token (with its precomputed stem, see _stem) matches the text token."""
     if query_token == text_token:
         return True
-    return len(query_token) >= _PREFIX_MIN_LENGTH and text_token.startswith(query_token)
+    if len(query_token) >= _PREFIX_MIN_LENGTH and text_token.startswith(query_token):
+        return True
+    if stem is None or not text_token.startswith(stem):
+        return False
+    return text_token == stem or text_token[len(stem) :] in _ENDINGS
+
+
+def _token_matches(query_token: str, text_token: str) -> bool:
+    return _matches(query_token, _stem(query_token), text_token)
 
 
 def _make_entry(ebd_code: str, field: Field, step_number: str | None, text: str | None) -> _Entry | None:
@@ -174,15 +201,16 @@ class SearchIndex:
         query_tokens = list(dict.fromkeys(tokenize(query)))
         if not query_tokens:
             return []
+        stems = [(query_token, _stem(query_token)) for query_token in query_tokens]
         per_ebd: dict[str, list[_Found]] = {}
         for order, entry in enumerate(self._entries):
             if ebd_codes is not None and entry.ebd_code not in ebd_codes:
                 continue
             matched: list[str] = []
             first: tuple[int, int] | None = None
-            for query_token in query_tokens:
+            for query_token, stem in stems:
                 for token, start, end in entry.tokens:
-                    if _token_matches(query_token, token):
+                    if _matches(query_token, stem, token):
                         matched.append(query_token)
                         first = (start, end) if first is None or start < first[0] else first
                         break
