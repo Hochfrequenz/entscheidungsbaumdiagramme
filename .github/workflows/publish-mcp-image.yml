@@ -1,0 +1,159 @@
+name: Publish MCP container image
+
+# Triggered by a RELEASE whose tag starts with "mcp-v" (e.g. mcp-v1.2.3); the webapp image is published by
+# publish-image.yml, which skips mcp-* releases. The image tag is the release tag without the "mcp-v" prefix.
+on:
+  release:
+    types: [published]
+
+env:
+  REGISTRY: ghcr.io
+  # Hardcoded lowercase, see publish-image.yml.
+  IMAGE_NAME: hochfrequenz/entscheidungsbaumdiagramme-mcp
+
+jobs:
+  # Quality gate: the SAME checks the MCP CI runs (tags are not restricted to main).
+  ci:
+    if: ${{ startsWith(github.event.release.tag_name, 'mcp-v') }}
+    uses: ./.github/workflows/mcp-ci.yml
+
+  publish:
+    name: Build and push MCP image to GHCR
+    if: ${{ startsWith(github.event.release.tag_name, 'mcp-v') }}
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Checkout the released tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          # only the EBD data submodule is needed for the image, not the other submodules
+          submodules: false
+
+      - name: Init data submodule
+        run: git submodule update --init mcp/data
+
+      - name: Determine version and data version
+        id: version
+        run: |
+          {
+            echo "version=${TAG#mcp-v}"
+            echo "data_commit=$(git -C mcp/data log -1 --format=%h)"
+            echo "data_date=$(git -C mcp/data log -1 --format=%cs)"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # mcp-v1.2.3 -> 1.2.3; "latest" follows the release's own pre-release flag
+          tags: |
+            type=match,pattern=mcp-v(.*),group=1,value=${{ github.event.release.tag_name }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+          # title and description default to the repository's (the web app's); say what this image is
+          labels: |
+            org.opencontainers.image.title=entscheidungsbaumdiagramme-mcp
+            org.opencontainers.image.description=Read-only MCP server for the BDEW EBDs (same data as ebd.hochfrequenz.app)
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: mcp
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            EBD_DATA_COMMIT=${{ steps.version.outputs.data_commit }}
+            EBD_DATA_DATE=${{ steps.version.outputs.data_date }}
+
+      - name: Generate artifact attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Digest to pin in hf-apps-collection
+        run: |
+          {
+            echo "### Pin this in hf-apps-collection"
+            echo
+            echo '```yaml'
+            echo "image: ${REGISTRY}/${IMAGE_NAME}:${VERSION}@${DIGEST}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+      # Hand the release to the platform (hf-apps-collection ADR-0027, docs/RELEASING.md): its
+      # "Deploy image" workflow opens one auto-merging bump PR — stage for a pre-release, stage + prod
+      # for a release — and Dockhand deploys what reaches main. The trigger app may only *start*
+      # that workflow (Actions: write); it cannot change anything in hf-apps-collection itself.
+      # Skipped until the app is set up for this repository, so a release never fails on a
+      # missing deploy key.
+      # The MCP server is released on its own (mcp-vX.Y.Z), so it sends its own request, with the
+      # image tag (X.Y.Z), not the release tag. If the web app is released in the same minutes, its
+      # deploy PR and this one are both open; hf-apps-collection's update-deploy-prs.yml brings the
+      # second up to date once the first merges.
+
+      - name: Token to trigger the platform deploy
+        id: trigger
+        if: vars.HF_APPS_DEPLOY_TRIGGER_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.HF_APPS_DEPLOY_TRIGGER_APP_ID }}
+          private-key: ${{ secrets.HF_APPS_DEPLOY_TRIGGER_PRIVATE_KEY }}
+          owner: Hochfrequenz
+          repositories: hf-apps-collection
+          # Narrow the token to what the step needs, whatever else the app may be granted later.
+          permission-actions: write
+
+      - name: Request the platform deploy
+        if: steps.trigger.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.trigger.outputs.token }}
+          TAG: ${{ steps.version.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push: '$DIGEST'"; exit 1; }
+          gh workflow run deploy-image.yml --repo Hochfrequenz/hf-apps-collection --ref main \
+            -f image="${REGISTRY}/${IMAGE_NAME}" \
+            -f tag="$TAG" \
+            -f digest="$DIGEST" \
+            -f prerelease="$PRERELEASE" \
+            -f source="$RELEASE_URL"
+          {
+            echo
+            echo "Deploy requested: [hf-apps-collection → Deploy image](https://github.com/Hochfrequenz/hf-apps-collection/actions/workflows/deploy-image.yml)."
+            if [ "$PRERELEASE" = "true" ]; then
+              echo "Pre-release: stage only."
+            else
+              echo "Release: stage and prod, in one PR that merges itself."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note the skipped deploy
+        if: steps.trigger.outcome == 'skipped'
+        run: |
+          echo "::notice::HF_APPS_DEPLOY_TRIGGER_APP_ID is not set for this repository — no platform deploy requested. Deploy by hand: hf-apps-collection, Actions → Deploy image."

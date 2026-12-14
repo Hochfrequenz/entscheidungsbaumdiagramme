@@ -12,29 +12,53 @@
 
   let isLoading = true;
 
-  onMount(async () => {
-    await auth.createClient();
+  function sendToLandingPage() {
+    const { pathname, search, hash } = window.location;
+    if (pathname !== `${base}/`) {
+      auth.rememberReturnTo(pathname + search + hash);
+    }
+    goto(`${base}/`);
+  }
 
-    if (
-      window.location.search.includes("code=") ||
-      window.location.search.includes("state=")
-    ) {
-      await auth.handleRedirectCallback();
-      window.history.replaceState({}, document.title, window.location.pathname);
+  onMount(async () => {
+    let returnTo: string | undefined;
+    try {
+      await auth.createClient();
+
+      if (
+        window.location.search.includes("code=") ||
+        window.location.search.includes("state=")
+      ) {
+        returnTo = await auth.handleRedirectCallback();
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      }
+
+      await auth.checkAuth();
+    } catch (e) {
+      // A failed auth init counts as logged out: the guard still protects private routes, and
+      // public pages render instead of hanging on "Loading...".
+      console.error(e);
+    } finally {
+      isLoading = false;
     }
 
-    await auth.checkAuth();
-    isLoading = false;
+    if (returnTo && $isAuthenticated) {
+      await goto(returnTo, { replaceState: true });
+    }
 
     isAuthenticated.subscribe((value: boolean) => {
       if (!value && !isLoading && $page.url.pathname !== `${base}/`) {
-        goto(`${base}/`);
+        sendToLandingPage();
       }
     });
   });
 
   $: if (!$isAuthenticated && !isLoading && $page.url.pathname !== `${base}/`) {
-    goto(`${base}/`);
+    sendToLandingPage();
   }
 
   $: isEbdRoute = $page.url.pathname.startsWith(`${base}/ebd`);

@@ -54,7 +54,14 @@
         </p>
         <p>
           <br />
-          Melde dich bei uns einfach direkt über Github oder unser Kontaktformular
+          Melde dich bei uns einfach direkt über Github oder nutze die Kontaktdaten
+          im
+          <a
+            href="https://www.hochfrequenz.de/impressum/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:underline text-primary font-medium mx-1">Impressum</a
+          >
           und wir helfen dir beim Einstieg. Unterstütze uns auch gerne bei weiteren
           <a
             href="https://github.com/Hochfrequenz/"
