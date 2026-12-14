@@ -88,8 +88,8 @@ _ICON = Icon(src=f"{_WEB_URL}/favicon/android-chrome-192x192.png", mime_type="im
 
 _INSTRUCTIONS = (
     "Entscheidungsbaumdiagramme (EBD) of the BDEW, machine-readable, read-only. "
-    "Start: Prüfidentifikator known → find_ebds_by_pruefidentifikator; otherwise search_ebds or list_ebds. "
-    "Tools: get_ebd = the tree (view=summary overview, view=questions Prüffragen as the start for assumptions, "
+    "Entry point: Prüfidentifikator known → find_ebds_by_pruefidentifikator; otherwise search_ebds or list_ebds. "
+    "Tools: get_ebd = der Baum (view=summary overview, view=questions Prüffragen as the entry point for assumptions, "
     "filtered with assume); explain_ebd_outcomes = targeted what-if question about specific Ergebnis-Codes "
     "(result_codes required); get_result_code = all routes to a code (e.g. A04). "
     "Assumptions (assume) only for fixed framework conditions, never for checks that depend on the message. "
@@ -122,7 +122,7 @@ _ASSUME_DESCRIPTION = (
     "conditions from the business context (type of Marktlokation, Rolle, plant type), never checks that depend on "
     "the message (Fristen, date, completeness); ask the user when unclear. "
     'Example E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = no) '
-    "→ Schritte 15-70 are dropped. Same Prüffrage at several Schritten (hint in view=questions): if you assume an "
+    "→ Schritte 15-70 are dropped. Same Prüffrage in more than one Schritt (hint in view=questions): if you assume an "
     "answer for it, then for all of these Schritte."
 )
 # StrictBool: FastMCP validates in lax mode, which would turn "yes", "true" or 1 into True
@@ -148,7 +148,7 @@ EbdCodeParam = Annotated[
 ChapterParam = Annotated[
     str | None,
     Field(
-        description="Filter chapter (substring, case-insensitive), e.g. 'GPKE'.",
+        description="Filter Kapitel (substring, case-insensitive), e.g. 'GPKE'.",
         max_length=_MAX_FILTER_LENGTH,
     ),
 ]
@@ -245,8 +245,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="list_ebds",
         annotations=_READ_ONLY,
         description=(
-            "List the EBDs of an FV compactly (Kennung, name, chapter, section, Rolle, Schrittanzahl), "
-            "filterable by chapter and Rolle, paginated (truncated/total)." + _FV_RULE
+            "List the EBDs of an FV compactly (Kennung, name, Kapitel, Abschnitt, Rolle, Schrittanzahl), "
+            "filterable by Kapitel and Rolle, paginated (truncated/total)." + _FV_RULE
         ),
     )
     def list_ebds(
@@ -278,8 +278,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="search_ebds",
         annotations=_READ_ONLY,
         description=(
-            "Full-text search over name, chapter, section, remark, Prüffragen, Ergebnis-Codes, hints and "
-            "multi-step instructions; all words must occur in one EBD. Groß-/Kleinschreibung und Umlaute "
+            "Full-text search over name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, hints and "
+            "Mehrschritt-Anweisungen; all words must occur in one EBD. Groß-/Kleinschreibung und Umlaute "
             "egal; ein Wort ab 4 Zeichen trifft auch als Wortanfang ('Anmeld' → 'Anmeldung'), eine Endung "
             "-en/-n/-e/-s wird für die Grundform abgeschnitten, wenn mind. 5 Zeichen bleiben ('Kündigungen' → "
             "'Kündigung', 'Kunden' → 'Kunde'), Umlaut-Plurale ('Verträge') nicht. Returns hit snippets, not full "
@@ -327,11 +327,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="get_ebd",
         annotations=_READ_ONLY,
         description=(
-            "The EBD tree, optionally filtered by assumed answers (assume). view=summary (default): "
-            "metadata, PIDs (null: FV without PID mapping; []: no PID), remark, Schrittanzahl, "
-            "all Ergebnis-Codes, multi-step instructions; "
+            "The EBD-Baum, optionally filtered by assumed answers (assume). view=summary (default): "
+            "metadata, PIDs (null: FV without PID mapping; []: no PID), Bemerkung, Schrittanzahl, "
+            "all Ergebnis-Codes, Mehrschritt-Anweisungen; "
             "view=questions: all Prüffragen (Schrittnummer, question, is_decision) without branches and codes - "
-            "recommended start for finding assumptions; view=step: one Schritt by step_number; view=full only on "
+            "recommended entry point for finding assumptions; view=step: one Schritt by step_number; view=full only on "
             "explicit request - large. With assume, each view shows only what remains reachable under the "
             "assumptions; summary then names removed_result_codes/remaining_result_codes. Example Einspeiser: "
             'get_ebd(ebd_code="E_0622", assume={"10": false}). Targeted question about specific codes → '
@@ -344,7 +344,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         view: Annotated[
             Literal["summary", "questions", "step", "full"],
             Field(
-                description="summary (default), questions (Prüffragen, start for assume), step (needs "
+                description="summary (default), questions (Prüffragen, entry point for assume), step (needs "
                 "step_number) or full (only on request, large)."
             ),
         ] = "summary",
@@ -367,7 +367,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             "assumed_answers, unreachable_steps (numbers only), Prüffragen once in questions (Schrittnummer → "
             "question). "
             + _CERTAIN_STEPS_HINT
-            + " The whole filtered tree is returned by get_ebd with assume, complete routes by get_result_code."
+            + " The whole filtered Baum is returned by get_ebd with assume, complete routes by get_result_code."
             + _FV_RULE
         ),
     )
