@@ -7,7 +7,7 @@ answer and the EBD key is the canonical key from the data, never the user's inpu
 
 from urllib.parse import quote
 
-from ebd_mcp.family import AHB_TABELLEN_ORIGIN
+from ebd_mcp.family import web_url
 from ebd_mcp.settings import McpSettings
 
 DEFAULT_APP_ORIGIN = "https://ebd.hochfrequenz.app"
@@ -28,4 +28,4 @@ def ebd_link(origin: str, format_version: str, ebd_key: str) -> str:
 
 def ahb_link(format_version: str, pruefidentifikator: str) -> str:
     """The AHB of a Prüfidentifikator in AHB-Tabellen (always the production host)."""
-    return f"{AHB_TABELLEN_ORIGIN}/ahb/{quote(format_version, safe='')}/{quote(pruefidentifikator, safe='')}"
+    return f"{web_url('ahb-tabellen')}/ahb/{quote(format_version, safe='')}/{quote(pruefidentifikator, safe='')}"

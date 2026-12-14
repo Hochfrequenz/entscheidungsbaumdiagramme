@@ -39,7 +39,7 @@ Ohne `assume` liest der Server die Ergebnisse aus den vorberechneten `*.outcomes
 
 Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
-Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
+Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet AHB-Tabellen (get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp).
 
 ### Links in den Antworten
 

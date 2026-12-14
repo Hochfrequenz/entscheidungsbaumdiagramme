@@ -14,6 +14,7 @@ from typing import Literal
 from efoli import EdifactFormatVersion
 from rebdhuhn.models import EbdOutcomes, EbdTable, EbdTableRow, MultiStepInstruction, OutcomeExplanation
 
+from ebd_mcp.family import reference
 from ebd_mcp.format_versions import UnknownFormatVersionError
 from ebd_mcp.links import DEFAULT_APP_ORIGIN, ahb_link, ebd_link
 from ebd_mcp.outcomes import BusyError, GraphUnavailableError, explain, filter_table
@@ -278,7 +279,7 @@ def find_ebds_by_pruefidentifikator(
     pid = pruefidentifikator.strip()
     hints = [
         "Use search_ebds to find EBDs by free text instead.",
-        "Which messages and fields a Prüfidentifikator contains: ahb-tabellen MCP (get_ahb).",
+        "Which messages and fields a Prüfidentifikator contains: " + reference("ahb-tabellen") + ".",
     ]
     if not store.has_pid_mapping(fv):
         hints = [*_first_pid_mapping_hints(store), *hints]
@@ -302,7 +303,7 @@ def find_ebds_by_pruefidentifikator(
         ebds=[_brief(t) for t in tables],
         hints=[
             *_future_hints(store, reference_date, fv),
-            "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).",
+            "Contents of a Prüfidentifikator: " + reference("ahb-tabellen") + ".",
         ],
         source=_source(store, fv),
         links=Links(ahb={pid: ahb_link(fv, pid)}),
@@ -316,7 +317,7 @@ def _summary_hints(table: EbdTable) -> list[str]:
             "This EBD has multi-step instructions (e.g. checks repeated per position); see multi_step_instructions."
         )
     if table.metadata.pruefidentifikatoren:
-        hints.append("Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).")
+        hints.append("Contents of a Prüfidentifikator: " + reference("ahb-tabellen") + ".")
     return hints
 
 

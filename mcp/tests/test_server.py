@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastmcp import Client, FastMCP
 from fastmcp.client.client import CallToolResult
 from fastmcp.server.auth import JWTVerifier
-from mcp.types import TextContent
+from mcp.types import Implementation, TextContent
 from starlette.testclient import TestClient
 
 from ebd_mcp import tools as tool_functions
@@ -1126,6 +1126,32 @@ def test_server_version_from_env(monkeypatch: pytest.MonkeyPatch, no_auth_env: N
     monkeypatch.setenv("EBD_MCP_VERSION", "9.8.7")
     mcp = build_mcp(EbdStore.load(fixture_data_dir), McpSettings())
     assert asyncio.run(_server_version(mcp)) == "9.8.7"
+
+
+def test_server_identity_and_not_here_block(mcp_no_auth: FastMCP) -> None:
+    async def read() -> tuple[Implementation, str | None]:
+        client = Client(mcp_no_auth)
+        async with client:
+            assert client.server_info is not None
+            return client.server_info, client.instructions
+
+    info, instructions = asyncio.run(read())
+    assert info.name == "ebd"
+    assert info.website_url == "https://ebd.hochfrequenz.app"
+    assert info.icons is not None
+    assert len(info.icons) == 1
+    icon = info.icons[0]
+    assert icon.src == "https://ebd.hochfrequenz.app/favicon/android-chrome-192x192.png"
+    assert icon.mime_type == "image/png"
+    assert icon.sizes == ["192x192"]
+    assert instructions is not None
+    assert len(instructions) <= 2000
+    assert instructions.count("Not here:") == 1
+    assert (
+        "Not here: content of a Prüfidentifikator (segments, codes) → AHB-Tabellen "
+        "(get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp)." in instructions
+    )
+    assert instructions.index("Not here:") < instructions.index("Ohne format_version")
 
 
 def test_max_routes_is_described_per_result_code(mcp_no_auth: FastMCP) -> None:
