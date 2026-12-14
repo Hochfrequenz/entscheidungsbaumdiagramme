@@ -1,7 +1,7 @@
 <script lang="ts">
   import { browser } from "$app/environment";
   import { base } from "$app/paths";
-  import { CopyButton, Tabs } from "$lib/components";
+  import { CodeBlock, Tabs } from "$lib/components";
   import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
 
   const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
@@ -11,11 +11,17 @@
   const onOwnHost =
     browser && window.location.hostname.endsWith(".hochfrequenz.app");
   const mcpUrl = onOwnHost ? `${window.location.origin}/mcp` : PROD_MCP_URL;
-  // "ebd" on prod, "ebd-stage" on stage, so both can be registered side by side
-  const serverName = onOwnHost ? window.location.hostname.split(".")[0] : "ebd";
 
   // Only clients verified against this server belong in the tab lists below
   // (Claude, Claude Code, VS Code, opencode); verifying issue: Hochfrequenz/hf-apps-collection#72.
+  const linkClass = "font-medium underline hover:no-underline";
+  const docs = {
+    claude:
+      "https://modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server",
+    claudeCode: "https://code.claude.com/docs/en/mcp",
+    vscode: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers",
+    opencode: "https://opencode.ai/docs/mcp-servers/",
+  };
   const clientTabs = [
     { id: "claude", label: "Claude" },
     { id: "claude-code", label: "Claude Code" },
@@ -23,7 +29,10 @@
     { id: "opencode", label: "opencode" },
   ];
 
-  const claudeCodeCommand = `claude mcp add --transport http ${serverName} ${mcpUrl}`;
+  const familyClaude = MCP_FAMILY.map(
+    (e) => `${e.displayName}: ${e.mcpUrl}`,
+  ).join("\n");
+  const claudeCodeCommand = `claude mcp add --transport http ${OWN_SLUG} ${mcpUrl}`;
   const familyClaudeCode = MCP_FAMILY.map(
     (e) => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`,
   ).join("\n");
@@ -50,19 +59,19 @@
     2,
   );
   const ownVsCode = JSON.stringify(
-    { servers: { [serverName]: { type: "http", url: mcpUrl } } },
+    { servers: { [OWN_SLUG]: { type: "http", url: mcpUrl } } },
     null,
     2,
   );
   const ownOpencode = JSON.stringify(
     {
       $schema: "https://opencode.ai/config.json",
-      mcp: { [serverName]: { type: "remote", url: mcpUrl, enabled: true } },
+      mcp: { [OWN_SLUG]: { type: "remote", url: mcpUrl, enabled: true } },
     },
     null,
     2,
   );
-  const opencodeAuth = `opencode mcp auth ${serverName}`;
+  const opencodeAuth = `opencode mcp auth ${OWN_SLUG}`;
 </script>
 
 <svelte:head>
@@ -71,19 +80,14 @@
 
 <section class="bg-primary flex-grow p-4 flex items-center justify-center">
   <div
-    class="rounded-3xl bg-secondary p-6 sm:p-10 shadow-md w-full max-w-2xl text-black/70"
+    class="rounded-3xl bg-secondary p-6 sm:p-10 shadow-md w-full max-w-2xl min-w-0 text-black/70"
   >
     <h1 class="text-3xl pb-3">MCP-Integration</h1>
 
     <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">
       Server-Adresse
     </h2>
-    <div
-      class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
-    >
-      <code class="font-mono text-sm overflow-x-auto flex-grow">{mcpUrl}</code>
-      <CopyButton text={mcpUrl} />
-    </div>
+    <CodeBlock text={mcpUrl} wrap />
     <p class="text-sm mt-2 opacity-70">
       Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für
       diese App.
@@ -91,105 +95,70 @@
 
     <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Alle fünf</h2>
     <Tabs tabs={clientTabs} name="alle-fuenf" let:active>
-      {#if active === "claude"}
-        <p class="mb-2 text-sm">
-          Als Custom Connectors hinzufügen (Einstellungen → Konnektoren):
-        </p>
-        <ul class="space-y-2">
-          {#each MCP_FAMILY as e (e.slug)}
-            <li>
-              <strong>{e.displayName}</strong>
-              <div
-                class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
-              >
-                <code class="font-mono text-sm overflow-x-auto flex-grow"
-                  >{e.mcpUrl}</code
-                >
-                <CopyButton text={e.mcpUrl} />
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        {@const block =
-          active === "claude-code"
+      <CodeBlock
+        text={active === "claude"
+          ? familyClaude
+          : active === "claude-code"
             ? familyClaudeCode
             : active === "vscode"
               ? familyVsCode
               : familyOpencode}
-        <div
-          class="relative rounded-xl bg-white border border-primary px-3 py-2"
-        >
-          <div class="absolute top-1 right-1">
-            <CopyButton text={block} />
-          </div>
-          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
-              >{block}</code
-            ></pre>
-        </div>
-      {/if}
+      />
     </Tabs>
 
     <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Einrichtung</h2>
     <Tabs tabs={clientTabs} name="einrichtung" let:active>
       {#if active === "claude"}
-        <p>
-          <strong>claude.ai</strong> und Claude Desktop: Einstellungen → Konnektoren
-          → Custom Connector hinzufügen und die Server-Adresse als URL eintragen.
+        <a
+          class={linkClass}
+          href={docs.claude}
+          target="_blank"
+          rel="noopener noreferrer"
+          >Claude (claude.ai &amp; Claude Desktop, „Custom Connectors“)</a
+        >
+        <p class="mt-1">
+          Einstellungen → Konnektoren → Custom Connector hinzufügen und die
+          Server-Adresse als URL eintragen.
         </p>
       {:else if active === "claude-code"}
-        <p class="mb-1"><strong>Claude Code</strong> (Terminal):</p>
-        <div
-          class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+        <a
+          class={linkClass}
+          href={docs.claudeCode}
+          target="_blank"
+          rel="noopener noreferrer">Claude Code (Terminal)</a
         >
-          <code class="font-mono text-sm overflow-x-auto flex-grow"
-            >{claudeCodeCommand}</code
-          >
-          <CopyButton text={claudeCodeCommand} />
-        </div>
+        <div class="mt-1"><CodeBlock text={claudeCodeCommand} wrap /></div>
         <p class="text-sm mt-1 opacity-70">
           Danach im Claude-Prompt <code class="font-mono">/mcp</code> öffnen und „Authenticate“
           wählen (öffnet das Login-Fenster).
         </p>
       {:else if active === "vscode"}
-        <p class="mb-1">
-          In <code class="font-mono">.vscode/mcp.json</code> eintragen:
-        </p>
-        <div
-          class="relative rounded-xl bg-white border border-primary px-3 py-2"
+        <a
+          class={linkClass}
+          href={docs.vscode}
+          target="_blank"
+          rel="noopener noreferrer">GitHub Copilot in VS Code</a
         >
-          <div class="absolute top-1 right-1">
-            <CopyButton text={ownVsCode} />
-          </div>
-          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
-              >{ownVsCode}</code
-            ></pre>
-        </div>
+        <p class="text-sm mt-1 opacity-70">
+          In <code class="font-mono">.vscode/mcp.json</code> (oder die
+          <code class="font-mono">mcp.json</code> des Benutzers) eintragen:
+        </p>
+        <div class="mt-1"><CodeBlock text={ownVsCode} /></div>
       {:else}
-        <p class="mb-1">
-          In die opencode-Konfiguration (<code class="font-mono"
-            >opencode.json</code
-          >) eintragen:
+        <a
+          class={linkClass}
+          href={docs.opencode}
+          target="_blank"
+          rel="noopener noreferrer">opencode</a
+        >
+        <p class="text-sm mt-1 opacity-70">
+          In deine <code class="font-mono">opencode.json</code> eintragen
+          (Repo-Root oder global unter
+          <code class="font-mono">~/.config/opencode/opencode.json</code>):
         </p>
-        <div
-          class="relative rounded-xl bg-white border border-primary px-3 py-2"
-        >
-          <div class="absolute top-1 right-1">
-            <CopyButton text={ownOpencode} />
-          </div>
-          <pre class="font-mono text-sm overflow-x-auto pr-8"><code
-              >{ownOpencode}</code
-            ></pre>
-        </div>
-        <p class="mt-2 mb-1">Danach anmelden:</p>
-        <div
-          class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
-        >
-          <code class="font-mono text-sm overflow-x-auto flex-grow"
-            >{opencodeAuth}</code
-          >
-          <CopyButton text={opencodeAuth} />
-        </div>
+        <div class="mt-1"><CodeBlock text={ownOpencode} /></div>
+        <p class="text-sm mt-2 opacity-70">Danach einmalig anmelden:</p>
+        <div class="mt-1"><CodeBlock text={opencodeAuth} wrap /></div>
       {/if}
     </Tabs>
 

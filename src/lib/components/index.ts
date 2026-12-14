@@ -1,5 +1,6 @@
 // shared components
 export { default as AuthButton } from "$lib/components/shared/auth-button.svelte";
+export { default as CodeBlock } from "$lib/components/shared/code-block.svelte";
 export { default as CopyButton } from "$lib/components/shared/copy-button.svelte";
 export { default as ErrorPage } from "$lib/components/shared/error-page.svelte";
 export { default as Footer } from "$lib/components/shared/footer.svelte";
