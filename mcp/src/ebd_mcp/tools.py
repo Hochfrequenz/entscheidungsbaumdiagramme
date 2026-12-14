@@ -174,6 +174,28 @@ def _filter_tables(tables: list[EbdTable], chapter: str | None, role: str | None
     return tables
 
 
+def _filter_hints(tables: list[EbdTable], fv: EdifactFormatVersion, chapter: str | None, role: str | None) -> list[str]:
+    """
+    Hints for filters that exclude every EBD of the format version: the existing values of the offending filter.
+    If each filter alone matches something but the combination matches nothing, one short hint says so.
+    """
+    if not tables or not (chapter or role) or _filter_tables(tables, chapter, role):
+        return []
+    hints: list[str] = []
+    if chapter and not _filter_tables(tables, chapter, None):
+        chapters = sorted({t.metadata.chapter for t in tables})
+        hints.append(f"No EBD of {fv} has a chapter containing '{chapter}'; chapters: {', '.join(chapters)}")
+    if role and not _filter_tables(tables, None, role):
+        roles = sorted({t.metadata.role for t in tables})
+        hints.append(f"No EBD of {fv} has role '{role}'; roles: {', '.join(roles)}")
+    if not hints:
+        hints.append(
+            f"No EBD of {fv} has both a chapter containing '{chapter}' and role '{role}'; "
+            "each filter alone matches some EBDs."
+        )
+    return hints
+
+
 def list_format_versions(store: EbdStore, reference_date: date) -> FormatVersionsResponse:
     """All known format versions with validity start; flags the current and the latest one."""
     versions = store.format_versions
@@ -219,7 +241,7 @@ def list_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     offset = max(offset, 0)
     tables = _filter_tables(store.ebds(fv), chapter, role)
     page = tables[offset : offset + limit]
-    hints = _future_hints(store, reference_date, fv) + limit_hints
+    hints = _future_hints(store, reference_date, fv) + limit_hints + _filter_hints(store.ebds(fv), fv, chapter, role)
     if not store.ebds(fv):
         hints.append(f"No EBD data loaded for {fv}.")
     return EbdListResponse(
@@ -451,8 +473,6 @@ def _questions_view(
             "assume (decision step -> true/false) filters the tree (get_ebd) or the result codes "
             "(explain_ebd_outcomes); only for fixed conditions, never for message-dependent checks."
         )
-    if not table.rows:
-        hints.append("This EBD has no decision table, see remark.")
     return GetEbdResponse(
         format_version=fv,
         view="questions",
@@ -476,7 +496,7 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
         return ToolError(
             error="missing_step_number",
             message="view='step' requires step_number.",
-            hints=["Use view='summary' or view='full' to see the step numbers."],
+            hints=["Use view='questions' (compact) or view='full' to see the step numbers."],
             candidates=[_step_key(r.step_number) for r in table.rows],
             format_version=fv,
         )
@@ -559,6 +579,8 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     if what_if is not None:
         hints.append(what_if.hint(len(table.rows)))
         hints += _contradiction_hints(table, what_if.assume)
+    if not table.rows and view != "step":
+        hints.append("This EBD has no decision table, see remark.")
     assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
     brief = _brief(table)
     if view == "questions":
@@ -976,7 +998,9 @@ def search_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool paramete
         for m in matches[:limit]
     ]
     hints = _future_hints(store, reference_date, fv) + limit_hints
-    if not matches:
+    filter_hints = _filter_hints(store.ebds(fv), fv, chapter, role)
+    hints += filter_hints
+    if not matches and not filter_hints:
         hints.append(
             "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "
             "find_ebds_by_pruefidentifikator if you know a Prüfidentifikator; fewer or shorter words help."
