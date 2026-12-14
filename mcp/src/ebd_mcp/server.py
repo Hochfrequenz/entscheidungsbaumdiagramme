@@ -89,23 +89,23 @@ _ICON = Icon(src=f"{_WEB_URL}/favicon/android-chrome-192x192.png", mime_type="im
 _INSTRUCTIONS = (
     "Entscheidungsbaumdiagramme (EBD) of the BDEW, machine-readable, read-only. "
     "Start: Prüfidentifikator known → find_ebds_by_pruefidentifikator; otherwise search_ebds or list_ebds. "
-    "Tools: get_ebd = the tree (view=summary overview, view=questions Prüffragen as the entry point for assumptions, "
+    "Tools: get_ebd = the tree (view=summary overview, view=questions Prüffragen as the start for assumptions, "
     "filtered with assume); explain_ebd_outcomes = targeted what-if question about specific Ergebnis-Codes "
     "(result_codes required); get_result_code = all routes to a code (e.g. A04). "
     "Assumptions (assume) only for fixed framework conditions, never for checks that depend on the message. "
     + not_here((("content of a Prüfidentifikator (segments, codes)", "ahb-tabellen"),))
-    + " Without format_version, the format version in force today (Europe/Berlin) applies ('current'), not the latest; "
-    "every answer names the format version used and the source."
+    + " Without format_version, the FV in force today (Europe/Berlin) applies ('current'), not the latest; "
+    "every answer names the FV used and the source."
 )
 
 # shared description snippets (English prose, German domain terms kept, concise)
 _FV_RULE = (
-    " Without format_version, 'current' applies = the format version in force today (Europe/Berlin), not the latest;"
-    " the answer names the format version used."
+    " Without format_version, 'current' applies = the FV in force today (Europe/Berlin), not the latest;"
+    " the answer names the FV used."
 )
 _CERTAIN_STEPS_HINT = (
-    "certain_steps: steps on every route to the code; answers = answers that can lead to the code from there "
-    "(one = fixed, both = either possible, [] = step without a yes/no decision)."
+    "certain_steps: Schritte on every route to the code; answers = answers that can lead to the code from there "
+    "(one = fixed, both = either possible, [] = Schritt without a yes/no decision)."
 )
 # input limits; they end up in the JSON schema, so FastMCP rejects bad values before a tool runs
 _MAX_CODE_LENGTH = 10  # EBD code, result code, step number, format version (an ISO date has 10 characters)
@@ -118,12 +118,12 @@ _MAX_ASSUMPTIONS = 100
 
 # the assume rule, word for word the same in every assume parameter (get_ebd, explain_ebd_outcomes)
 _ASSUME_DESCRIPTION = (
-    "Assumed answers per decision step: step number → true (yes) / false (no). Assume only fixed framework "
-    "conditions from the business context (type of Marktlokation, role, plant type), never checks that depend on "
+    "Assumed answers per Entscheidungsschritt: Schrittnummer → true (yes) / false (no). Assume only fixed framework "
+    "conditions from the business context (type of Marktlokation, Rolle, plant type), never checks that depend on "
     "the message (Fristen, date, completeness); ask the user when unclear. "
-    'Example E_0622, Einspeiser: {"10": false} (step 10 "verbrauchende oder ruhende Marktlokation?" = no) '
-    "→ steps 15-70 are dropped. Same Prüffrage at several steps (hint in view=questions): if you assume an answer "
-    "for it, then for all of these steps."
+    'Example E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = no) '
+    "→ Schritte 15-70 are dropped. Same Prüffrage at several Schritten (hint in view=questions): if you assume an "
+    "answer for it, then for all of these Schritte."
 )
 # StrictBool: FastMCP validates in lax mode, which would turn "yes", "true" or 1 into True
 AssumeParam = Annotated[
@@ -136,14 +136,14 @@ FormatVersionParam = Annotated[
     Field(
         description=(
             "Formatversion: 'FVxxxx' (e.g. FV2610), 'current', 'latest' (latest known, possibly not yet in force) "
-            "or ISO date 'YYYY-MM-DD' (the format version in force on that day). Default: current (format version in "
+            "or ISO date 'YYYY-MM-DD' (the FV in force on that day). Default: current (FV in "
             "force today, not latest)."
         ),
         max_length=_MAX_CODE_LENGTH,
     ),
 ]
 EbdCodeParam = Annotated[
-    str, Field(description="EBD identifier, e.g. 'E_0622' (also 'E0622', 'e 622').", max_length=_MAX_CODE_LENGTH)
+    str, Field(description="EBD-Kennung, e.g. 'E_0622' (also 'E0622', 'e 622').", max_length=_MAX_CODE_LENGTH)
 ]
 ChapterParam = Annotated[
     str | None,
@@ -154,7 +154,7 @@ ChapterParam = Annotated[
 ]
 RoleParam = Annotated[
     str | None,
-    Field(description="Filter role (exact, case-insensitive), e.g. 'NB'.", max_length=_MAX_FILTER_LENGTH),
+    Field(description="Filter Rolle (exact, case-insensitive), e.g. 'NB'.", max_length=_MAX_FILTER_LENGTH),
 ]
 LimitParam = Annotated[int, Field(description="Maximum number of hits (default 20, max. 100).", ge=0, le=_MAX_LIMIT)]
 
@@ -245,8 +245,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="list_ebds",
         annotations=_READ_ONLY,
         description=(
-            "List the EBDs of a format version compactly (identifier, name, chapter, section, role, number of steps), "
-            "filterable by chapter and role, paginated (truncated/total)." + _FV_RULE
+            "List the EBDs of an FV compactly (Kennung, name, chapter, section, Rolle, Schrittanzahl), "
+            "filterable by chapter and Rolle, paginated (truncated/total)." + _FV_RULE
         ),
     )
     def list_ebds(
@@ -278,12 +278,12 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="search_ebds",
         annotations=_READ_ONLY,
         description=(
-            "Full-text search over name, chapter, section, remark, Prüffragen, Ergebnis-Codes, notes and "
+            "Full-text search over name, chapter, section, remark, Prüffragen, Ergebnis-Codes, hints and "
             "multi-step instructions; all words must occur in one EBD. Groß-/Kleinschreibung und Umlaute "
             "egal; ein Wort ab 4 Zeichen trifft auch als Wortanfang ('Anmeld' → 'Anmeldung'), eine Endung "
             "-en/-n/-e/-s wird für die Grundform abgeschnitten, wenn mind. 5 Zeichen bleiben ('Kündigungen' → "
             "'Kündigung', 'Kunden' → 'Kunde'), Umlaut-Plurale ('Verträge') nicht. Returns hit snippets, not full "
-            "documents. Fallback when no PID is known." + _FV_RULE
+            "documents. Fallback when no Prüfidentifikator is known." + _FV_RULE
         ),
     )
     def search_ebds(
@@ -305,9 +305,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="get_result_code",
         annotations=_READ_ONLY,
         description=(
-            "Targeted lookup 'Code X in EBD Y': all occurrences of a Ergebnis-Code (e.g. A04) with Prüffrage, "
-            "yes/no, note and route(s) from the start to it (limited, truncation is stated); the Prüffragen "
-            "of the route steps appear once in questions (step number → question). " + _CERTAIN_STEPS_HINT + _FV_RULE
+            "Targeted lookup 'Code X in EBD Y': all occurrences of an Ergebnis-Code (e.g. A04) with Prüffrage, "
+            "yes/no, hint and route(s) from the start to it (limited, truncation is stated); the Prüffragen "
+            "of the route Schritte appear once in questions (Schrittnummer → question). "
+            + _CERTAIN_STEPS_HINT
+            + _FV_RULE
         ),
     )
     def get_result_code(
@@ -326,10 +328,10 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "The EBD tree, optionally filtered by assumed answers (assume). view=summary (default): "
-            "metadata, PIDs (null: format version without PID mapping; []: no PID), remark, number of steps, "
+            "metadata, PIDs (null: FV without PID mapping; []: no PID), remark, Schrittanzahl, "
             "all Ergebnis-Codes, multi-step instructions; "
-            "view=questions: all Prüffragen (step number, question, is_decision) without branches and codes - "
-            "recommended entry point for finding assumptions; view=step: one step by step_number; view=full only on "
+            "view=questions: all Prüffragen (Schrittnummer, question, is_decision) without branches and codes - "
+            "recommended start for finding assumptions; view=step: one Schritt by step_number; view=full only on "
             "explicit request - large. With assume, each view shows only what remains reachable under the "
             "assumptions; summary then names removed_result_codes/remaining_result_codes. Example Einspeiser: "
             'get_ebd(ebd_code="E_0622", assume={"10": false}). Targeted question about specific codes → '
@@ -342,13 +344,13 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         view: Annotated[
             Literal["summary", "questions", "step", "full"],
             Field(
-                description="summary (default), questions (Prüffragen, entry point for assume), step (needs "
+                description="summary (default), questions (Prüffragen, start for assume), step (needs "
                 "step_number) or full (only on request, large)."
             ),
         ] = "summary",
         step_number: Annotated[
             Annotated[str, Field(max_length=_MAX_CODE_LENGTH)] | int | None,
-            Field(description="Step number for view=step, e.g. '50'."),
+            Field(description="Schrittnummer for view=step, e.g. '50'."),
         ] = None,
         assume: AssumeParam = None,
     ) -> GetEbdResponse:
@@ -359,10 +361,10 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "Targeted what-if question about specific Ergebnis-Codes (result_codes required, 1-10): do they remain "
-            "reachable if the answers of individual decision steps are fixed (assume)? Example "
+            "reachable if the answers of individual Entscheidungsschritte are fixed (assume)? Example "
             'Einspeiser: explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false}) → A04 '
             "unreachable. Answer per code: reachable, route_count (0 = unreachable), certain_steps; also "
-            "assumed_answers, unreachable_steps (numbers only), Prüffragen once in questions (step number → "
+            "assumed_answers, unreachable_steps (numbers only), Prüffragen once in questions (Schrittnummer → "
             "question). "
             + _CERTAIN_STEPS_HINT
             + " The whole filtered tree is returned by get_ebd with assume, complete routes by get_result_code."

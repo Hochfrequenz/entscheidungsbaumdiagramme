@@ -179,7 +179,7 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
     assert "view=questions" in (tools["get_ebd"].description or "")
     for name in ("explain_ebd_outcomes", "get_result_code"):
         assert "certain_steps" in (tools[name].description or ""), name
-        assert "[] = step without a yes/no decision" in (tools[name].description or ""), name
+        assert "[] = Schritt without a yes/no decision" in (tools[name].description or ""), name
 
 
 def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None:
@@ -199,7 +199,7 @@ def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
     for fragment in ("fixed framework conditions", "type of Marktlokation", "never", "Fristen", "ask the user"):
         assert fragment in texts[0], fragment
     assert '{"10": false}' in texts[0]  # feeder example E_0622
-    assert "if you assume an answer for it, then for all of these steps" in texts[0]
+    assert "if you assume an answer for it, then for all of these Schritte" in texts[0]
 
 
 def test_result_codes_are_documented_as_required(mcp_no_auth: FastMCP) -> None:
