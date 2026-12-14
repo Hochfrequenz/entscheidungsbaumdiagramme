@@ -80,7 +80,9 @@ def test_inflected_query_token_matches_its_stem(query_token: str, text_token: st
         pytest.param("zaehler", "zaehl", id="no-er-ending-2"),
         pytest.param("mabis", "mabi", id="stem-shorter-than-5"),
         pytest.param("daten", "dat", id="short-word"),
-        pytest.param("kuendigungenen", "kuendigung", id="only-one-ending-cut-2"),
+        pytest.param("anmeldungenen", "anmeldung", id="only-one-ending-cut"),
+        pytest.param("kuendigungen", "kuendigun", id="text-shorter-than-stem"),
+        pytest.param("kunden", "kunde", id="longest-ending-leaves-under-5-no-fallback"),
     ],
 )
 def test_inflected_query_token_negatives(query_token: str, text_token: str) -> None:
