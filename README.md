@@ -107,8 +107,12 @@ This app is deployed as a container on the self-hosted
 **Releases are cut by publishing a GitHub release**, not by pushing a bare tag. The release's
 _pre-release_ checkbox decides the channel: ticked means a staging image, unticked means production
 and moves `latest`. The formatting, linting and build/e2e workflows must pass first — a release cut
-from an unprotected branch cannot skip them. The workflow prints the image digest to pin in the
-deployment repo.
+from an unprotected branch cannot skip them. The workflow then **deploys it by itself**: it asks
+hf-apps-collection's _Deploy image_ to pin the new tag and digest — the stage stack for a
+pre-release, stage and production for a release — in a PR that merges itself, and Dockhand rolls it
+out within five minutes. The MCP server (`mcp-vX.Y.Z` releases) does the same for its own image. How
+that works, how to hold a release back and how to roll back:
+[Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
 Image: `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme`.
 

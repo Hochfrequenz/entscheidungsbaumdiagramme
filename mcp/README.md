@@ -131,7 +131,7 @@ Die Daten stammen aus dem Submodule `mcp/data` ([machine-readable_entscheidungsb
 1. Submodule-Bump von `mcp/data` (kommt per Dependabot) in `main` mergen.
 2. GitHub-Release mit Tag `mcp-vX.Y.Z` veröffentlichen. Der Workflow `publish-mcp-image.yml` führt die MCP-CI aus und baut das Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp:X.Y.Z` (ohne `mcp-v`-Prefix).
    Das Web-Image wird davon getrennt von `publish-image.yml` gebaut, das `mcp-*`-Releases überspringt.
-3. Digest-PR in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) mit dem vom Workflow ausgegebenen Image-Digest.
+3. Den Deploy stößt der Workflow selbst an: Er bittet _Deploy image_ in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) um einen PR mit Tag und Digest, der sich selbst merged – Pre-Release nur Stage, Release Stage und Prod. Dockhand rollt binnen fünf Minuten aus. Details, Zurückhalten und Rollback: [Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
 ## Einrichtung für Nutzer
 
