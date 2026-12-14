@@ -15,6 +15,7 @@ from efoli import EdifactFormatVersion
 from rebdhuhn.models import EbdOutcomes, EbdTable, EbdTableRow, MultiStepInstruction, OutcomeExplanation
 
 from ebd_mcp.format_versions import UnknownFormatVersionError
+from ebd_mcp.links import DEFAULT_APP_ORIGIN, ahb_link, ebd_link
 from ebd_mcp.outcomes import BusyError, GraphUnavailableError, explain, filter_table
 from ebd_mcp.responses import (
     AssumedAnswer,
@@ -27,6 +28,7 @@ from ebd_mcp.responses import (
     FormatVersionEntry,
     FormatVersionsResponse,
     GetEbdResponse,
+    Links,
     PidResponse,
     ResultCodeOccurrence,
     ResultCodeResponse,
@@ -135,6 +137,10 @@ def _source(
         data_commit=store.data_info.commit,
         data_date=store.data_info.date,
     )
+
+
+def _app_links(origin: str, fv: EdifactFormatVersion, table: EbdTable) -> Links:
+    return Links(app=ebd_link(origin, fv, table.metadata.ebd_code))
 
 
 def _brief(table: EbdTable) -> EbdBrief:
@@ -299,6 +305,7 @@ def find_ebds_by_pruefidentifikator(
             "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).",
         ],
         source=_source(store, fv),
+        links=Links(ahb={pid: ahb_link(fv, pid)}),
     )
 
 
@@ -565,6 +572,7 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     view: Literal["summary", "questions", "step", "full"] = "summary",
     step_number: str | int | None = None,
     assume: dict[str, bool] | None = None,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> GetEbdResponse | ToolError:
     """
     An EBD as compact summary, as list of its questions, as a single step, or in full; with `assume` (decision step ->
@@ -574,6 +582,23 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     if isinstance(found, ToolError):
         return found
     fv, table = found
+    response = _get_ebd(store, reference_date, fv, table, view, step_number, assume)
+    if isinstance(response, GetEbdResponse):
+        response.links = _app_links(app_origin, fv, table)
+        if view == "summary":
+            response.links.ahb = {pid: ahb_link(fv, pid) for pid in response.pruefidentifikatoren or []}
+    return response
+
+
+def _get_ebd(  # noqa: PLR0913, PLR0917 -- the context of get_ebd
+    store: EbdStore,
+    reference_date: date,
+    fv: EdifactFormatVersion,
+    table: EbdTable,
+    view: Literal["summary", "questions", "step", "full"],
+    step_number: str | int | None,
+    assume: dict[str, bool] | None,
+) -> GetEbdResponse | ToolError:
     what_if = _what_if(store, fv, table, assume or {})
     if isinstance(what_if, ToolError):
         return what_if
@@ -701,6 +726,7 @@ def get_result_code(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool para
     result_code: str,
     format_version: str | None = None,
     max_routes: int = 5,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> ResultCodeResponse | ToolError:
     """Where a result code occurs in an EBD and which answers lead there (routes from rebdhuhn outcomes)."""
     fv = _resolve_fv(store, reference_date, format_version)
@@ -729,6 +755,7 @@ def get_result_code(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool para
         occurrences=occurrences,
         hints=_future_hints(store, reference_date, fv),
         source=_source(store, fv, table, list(dict.fromkeys(o.step_number for o in occurrences))),
+        links=_app_links(app_origin, fv, table),
     )
     try:
         outcomes = explain(store, fv, meta.ebd_code)
@@ -894,6 +921,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
     result_codes: list[str] | None,
     assume: dict[str, bool] | None = None,
     format_version: str | None = None,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> ExplainResponse | ToolError:
     """What-if for given result codes: are they still reachable if the answers of some decision steps are assumed?"""
     resolved = _resolve_table(store, reference_date, ebd_code, format_version, "outcomes")
@@ -950,6 +978,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
         questions=_questions(outcomes, referenced),
         hints=hints,
         source=_source(store, fv, table, list(normalized)),
+        links=_app_links(app_origin, fv, table),
     )
 
 
