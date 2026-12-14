@@ -1,6 +1,6 @@
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from efoli import EdifactFormatVersion
@@ -535,7 +535,7 @@ def test_list_ebds_unknown_role_names_the_existing_roles(store: EbdStore) -> Non
     resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="Netzbetreiber")
     assert isinstance(resp, EbdListResponse)
     assert resp.total == 0
-    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, LF, N/A, NB" in resp.hints
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, LF, N/A, NB." in resp.hints
 
 
 def test_list_ebds_unknown_chapter_names_the_existing_chapters(store: EbdStore) -> None:
@@ -545,6 +545,13 @@ def test_list_ebds_unknown_chapter_names_the_existing_chapters(store: EbdStore) 
     hint = next(h for h in resp.hints if "chapter" in h)
     assert hint.startswith("No EBD of FV2610 has a chapter containing 'Foo'; chapters: ")
     assert "GPKE" in hint
+    assert hint.endswith(".")
+
+
+def test_filter_hint_shows_the_compared_value(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role=" Netzbetreiber ")
+    assert isinstance(resp, EbdListResponse)
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, LF, N/A, NB." in resp.hints
 
 
 def test_list_ebds_matching_filters_get_no_filter_hint(store: EbdStore) -> None:
@@ -567,7 +574,7 @@ def test_search_ebds_role_excluding_everything_shows_the_filter_hint_only(store:
     resp = tools.search_ebds(store, TODAY, "Anmeldung", format_version="FV2610", role="Lieferant")
     assert isinstance(resp, SearchResponse)
     assert resp.total == 0
-    assert "No EBD of FV2610 has role 'Lieferant'; roles: BIKO, LF, N/A, NB" in resp.hints
+    assert "No EBD of FV2610 has role 'Lieferant'; roles: BIKO, LF, N/A, NB." in resp.hints
     assert not any("fewer or shorter words" in h for h in resp.hints)
 
 
@@ -586,14 +593,21 @@ def test_get_ebd_step_without_step_number_points_to_views_that_show_the_numbers(
 
 
 @pytest.mark.parametrize("view", ["summary", "questions", "full"])
-def test_get_ebd_without_table_says_so_once_in_every_view(store: EbdStore, view: str) -> None:
-    resp = tools.get_ebd(store, TODAY, "E_2000", view=view)  # type: ignore[arg-type]
+def test_get_ebd_without_table_says_so_once_in_every_view(
+    store: EbdStore, view: Literal["summary", "questions", "full"]
+) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_2000", view=view)
     assert isinstance(resp, GetEbdResponse)
     assert resp.hints.count(_NO_TABLE_HINT) == 1
 
 
-def test_get_ebd_with_table_has_no_table_hint(store: EbdStore) -> None:
-    for view in ("summary", "questions", "full"):
-        resp = tools.get_ebd(store, TODAY, "E_0622", view=view)
-        assert isinstance(resp, GetEbdResponse)
-        assert _NO_TABLE_HINT not in resp.hints
+def test_get_ebd_without_table_step_view_has_no_table_hint(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_2000", view="step")
+    assert _NO_TABLE_HINT not in resp.hints
+
+
+@pytest.mark.parametrize("view", ["summary", "questions", "full"])
+def test_get_ebd_with_table_has_no_table_hint(store: EbdStore, view: Literal["summary", "questions", "full"]) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view=view)
+    assert isinstance(resp, GetEbdResponse)
+    assert _NO_TABLE_HINT not in resp.hints

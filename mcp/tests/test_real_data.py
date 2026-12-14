@@ -251,7 +251,7 @@ def test_real_list_ebds_role_that_is_no_abbreviation_names_the_roles(real_store:
     resp = list_ebds(real_store, _TODAY, role="Netzbetreiber")
     assert isinstance(resp, EbdListResponse)
     assert resp.total == 0
-    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, BKV, BTR, ESA, LF, MGV, MSB, N/A, NB, ÜNB" in (
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, BKV, BTR, ESA, LF, MGV, MSB, N/A, NB, ÜNB." in (
         resp.hints
     )
     matching = list_ebds(real_store, _TODAY, role="NB")

@@ -182,15 +182,16 @@ def _filter_hints(tables: list[EbdTable], fv: EdifactFormatVersion, chapter: str
     if not tables or not (chapter or role) or _filter_tables(tables, chapter, role):
         return []
     hints: list[str] = []
+    chapter_shown, role_shown = (chapter or "").strip(), (role or "").strip()
     if chapter and not _filter_tables(tables, chapter, None):
         chapters = sorted({t.metadata.chapter for t in tables})
-        hints.append(f"No EBD of {fv} has a chapter containing '{chapter}'; chapters: {', '.join(chapters)}")
+        hints.append(f"No EBD of {fv} has a chapter containing '{chapter_shown}'; chapters: {', '.join(chapters)}.")
     if role and not _filter_tables(tables, None, role):
         roles = sorted({t.metadata.role for t in tables})
-        hints.append(f"No EBD of {fv} has role '{role}'; roles: {', '.join(roles)}")
+        hints.append(f"No EBD of {fv} has role '{role_shown}'; roles: {', '.join(roles)}.")
     if not hints:
         hints.append(
-            f"No EBD of {fv} has both a chapter containing '{chapter}' and role '{role}'; "
+            f"No EBD of {fv} has both a chapter containing '{chapter_shown}' and role '{role_shown}'; "
             "each filter alone matches some EBDs."
         )
     return hints
