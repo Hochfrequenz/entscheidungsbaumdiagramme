@@ -3,14 +3,10 @@
   import { base } from "$app/paths";
   import { CodeBlock, CopyButton, Tabs } from "$lib/components";
   import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
+  import { ownMcpUrl, PROD_MCP_URL } from "$lib/mcp-own-url";
 
-  const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
-  // Prod and stage each serve their own MCP server under /mcp on the app's hostname, so show
-  // the one of the host this page is served from. Anywhere else (local dev, Azure previews)
-  // has no MCP server: point at prod.
-  const onOwnHost =
-    browser && window.location.hostname.endsWith(".hochfrequenz.app");
-  const mcpUrl = onOwnHost ? `${window.location.origin}/mcp` : PROD_MCP_URL;
+  // The URL of the host this page is served from, see `ownMcpUrl` (prod outside *.hochfrequenz.app).
+  const mcpUrl = browser ? ownMcpUrl(window.location) : PROD_MCP_URL;
 
   // Only clients verified against this server are listed. Add one only after verifying it.
   const linkClass = "font-medium underline hover:no-underline";

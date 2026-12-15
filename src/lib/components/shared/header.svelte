@@ -52,8 +52,8 @@
       class="flex items-center px-6 py-2 border-b border-white/10"
       aria-label="Global"
     >
-      <!-- The fields shrink down to 120 px each; the group stops shrinking at 740 px (its content at that point), below which the header overflows to the right as before. -->
-      <div class="flex items-center gap-4 min-w-[740px] hdrwords:min-w-[920px]">
+      <!-- The fields shrink down to 120 px each; the group stops shrinking at 742 px (its content at that point), below which the header overflows to the right as before. -->
+      <div class="flex items-center gap-4 min-w-[742px] hdrwords:min-w-[922px]">
         <div class="flex pt-1 shrink-0">
           <a href="{base}/" class="w-7 h-7" title="landingpage">
             <IconLogo size={23} />

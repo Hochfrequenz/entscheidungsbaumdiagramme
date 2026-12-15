@@ -23,7 +23,7 @@
     value={selected}
     on:change={handleChange}
     disabled={isDisabled || groups.length === 0}
-    class="w-full rounded-full bg-secondary text-[16px] py-3 px-4 text-black/70 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+    class="w-full text-ellipsis overflow-hidden whitespace-nowrap rounded-full bg-secondary text-[16px] py-3 px-4 text-black/70 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
   >
     <option value="">kein Ergebnis gewählt</option>
     {#each groups as group (group.key)}

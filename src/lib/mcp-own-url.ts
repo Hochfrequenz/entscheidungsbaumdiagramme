@@ -1,4 +1,4 @@
-const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
+export const PROD_MCP_URL = "https://ebd.hochfrequenz.app/mcp";
 
 /**
  * The MCP URL of the environment the user is on. Prod and stage each serve their own MCP server
