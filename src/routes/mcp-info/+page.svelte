@@ -32,7 +32,9 @@
   const familyClaudeCode = MCP_FAMILY.map(
     (e) => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`,
   ).join("\n");
-  const codexCommands = `codex mcp add ${OWN_SLUG} --url ${mcpUrl}\ncodex mcp login ${OWN_SLUG}`;
+  // Codex differs: its client identification is tied to the exact URL and only the production
+  // URL is registered, so this block shows PROD_MCP_URL on every environment.
+  const codexCommands = `codex mcp add ${OWN_SLUG} --url ${PROD_MCP_URL}\ncodex mcp login ${OWN_SLUG}`;
   const familyCodex = MCP_FAMILY.map(
     (e) => `codex mcp add ${e.slug} --url ${e.mcpUrl}`,
   ).join("\n");
