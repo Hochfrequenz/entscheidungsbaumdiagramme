@@ -40,8 +40,7 @@ export const MCP_FAMILY: McpFamilyEntry[] = [
     "fristenkalender",
     "Fristenkalender",
     "Fristenkalender",
-    // Moves to a hochfrequenz.app host (Hochfrequenz/fristenkalender-functions#318); update then.
-    "https://fristenkalender-api.happyfield-64ecc075.westeurope.azurecontainerapps.io/mcp",
+    "https://fristenkalender-api.hochfrequenz.app/mcp",
     "https://fristenkalender.hochfrequenz.app",
   ),
   entry(
