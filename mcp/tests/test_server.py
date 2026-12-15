@@ -179,7 +179,7 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
     assert "view=questions" in (tools["get_ebd"].description or "")
     for name in ("explain_ebd_outcomes", "get_result_code"):
         assert "certain_steps" in (tools[name].description or ""), name
-        assert "[] = Schritt ohne Ja/Nein-Entscheidung" in (tools[name].description or ""), name
+        assert "[] = Schritt without a yes/no decision" in (tools[name].description or ""), name
 
 
 def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None:
@@ -196,16 +196,16 @@ def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
         tools[name].parameters["properties"]["assume"]["description"] for name in ("get_ebd", "explain_ebd_outcomes")
     ]
     assert texts[0] == texts[1]
-    for fragment in ("feststehende", "Art der Marktlokation", "nie", "Fristen", "beim Nutzer erfragen"):
+    for fragment in ("fixed framework conditions", "type of Marktlokation", "never", "Fristen", "ask the user"):
         assert fragment in texts[0], fragment
     assert '{"10": false}' in texts[0]  # feeder example E_0622
-    assert "wenn du dafür eine Antwort annimmst, dann für alle diese Schritte" in texts[0]
+    assert "if you assume an answer for it, then for all of these Schritte" in texts[0]
 
 
 def test_result_codes_are_documented_as_required(mcp_no_auth: FastMCP) -> None:
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools()) if t.name == "explain_ebd_outcomes"}
-    assert "Pflicht" in tools["explain_ebd_outcomes"].parameters["properties"]["result_codes"]["description"]
-    assert "Pflicht" in (tools["explain_ebd_outcomes"].description or "")
+    assert "Required" in tools["explain_ebd_outcomes"].parameters["properties"]["result_codes"]["description"]
+    assert "required" in (tools["explain_ebd_outcomes"].description or "")
 
 
 def test_omitted_result_codes_give_the_hint_not_a_schema_error(mcp_no_auth: FastMCP) -> None:
@@ -1151,11 +1151,11 @@ def test_server_identity_and_not_here_block(mcp_no_auth: FastMCP) -> None:
         "Not here: content of a Prüfidentifikator (segments, codes) → AHB-Tabellen "
         "(get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp)." in instructions
     )
-    assert instructions.index("Not here:") < instructions.index("Ohne format_version")
+    assert instructions.index("Not here:") < instructions.index("Without format_version")
 
 
 def test_max_routes_is_described_per_result_code(mcp_no_auth: FastMCP) -> None:
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
     description = tools["get_result_code"].parameters["properties"]["max_routes"]["description"]
-    assert "je Ergebnis-Code" in description
+    assert "per Ergebnis-Code" in description
     assert "max. 20" in description

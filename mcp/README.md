@@ -49,7 +49,7 @@ Antworten, die etwas benennen, das eine andere App anzeigen kann, tragen fertige
 - `links.ahb`: Prüfidentifikator → AHB in AHB-Tabellen, `https://ahb-tabellen.hochfrequenz.app/ahb/FVxxxx/{PID}` (immer Produktion). In `get_ebd` `view=summary` je Element von `pruefidentifikatoren` (leer ohne PID oder ohne PID-Zuordnung) und in `find_ebds_by_pruefidentifikator` für die gefragte PID; sonst `{}`.
 - `source.link` (Ursprungsdokument des EBD) bleibt unverändert.
 
-Sprachkonvention: Tool- und Parameterbeschreibungen sind deutsch, Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) englisch.
+Sprachkonvention: Tool- und Parameterbeschreibungen sowie Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) sind englisch; fachliche Begriffe (z.B. Prüfidentifikator, Ergebnis-Code, Prüffrage), Rollenkürzel, Texte aus den Daten und deutsche Beispielanfragen bleiben deutsch.
 Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlerergebnis (`isError: true`) mit `error`, `message`, `hints` und `candidates` zurück.
 
 ## Konfiguration (Umgebungsvariablen)
