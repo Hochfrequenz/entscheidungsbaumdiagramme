@@ -12,8 +12,7 @@
     browser && window.location.hostname.endsWith(".hochfrequenz.app");
   const mcpUrl = onOwnHost ? `${window.location.origin}/mcp` : PROD_MCP_URL;
 
-  // Only clients verified against this server belong in the tab lists below
-  // (Claude, Claude Code, VS Code, opencode); verifying issue: Hochfrequenz/hf-apps-collection#72.
+  // Only clients verified against this server are listed. Add one only after verifying it.
   const linkClass = "font-medium underline hover:no-underline";
   const docs: Record<string, string> = {
     claude:
@@ -127,8 +126,9 @@
     <Tabs tabs={clientTabs} name="einrichtung" label="Einrichtung" let:active>
       {#if active === "claude"}
         <p>
-          Einstellungen → Konnektoren → Custom Connector hinzufügen und die
-          Server-Adresse als URL eintragen.
+          In Claude (claude.ai oder Claude Desktop) unter Einstellungen →
+          Konnektoren einen benutzerdefinierten Konnektor hinzufügen und diese
+          Adresse eintragen:
         </p>
         <div
           class="mt-2 flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
@@ -151,10 +151,12 @@
         <CodeBlock text={ownVsCode} />
       {:else}
         <p class="text-sm mb-1 opacity-70">
-          In <code class="font-mono">opencode.json</code> eintragen:
+          In deine <code class="font-mono">opencode.json</code> eintragen
+          (Repo-Root oder global unter
+          <code class="font-mono">~/.config/opencode/opencode.json</code>):
         </p>
         <CodeBlock text={ownOpencode} />
-        <p class="text-sm mt-2 mb-1 opacity-70">Danach anmelden:</p>
+        <p class="text-sm mt-2 mb-1 opacity-70">Danach einmalig anmelden:</p>
         <CodeBlock text={opencodeAuth} wrap />
       {/if}
       <p class="mt-3">
