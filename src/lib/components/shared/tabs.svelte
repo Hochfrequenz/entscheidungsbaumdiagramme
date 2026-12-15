@@ -1,6 +1,7 @@
 <script lang="ts">
   export let tabs: { id: string; label: string }[];
   export let name: string;
+  export let label: string;
 
   let active = tabs[0].id;
   let tabButtons: { focus: () => void }[] = [];
@@ -25,7 +26,7 @@
 </script>
 
 <div>
-  <div role="tablist" aria-label={name} class="flex flex-wrap gap-1 mb-3">
+  <div role="tablist" aria-label={label} class="flex flex-wrap gap-1 mb-3">
     {#each tabs as tab, i (tab.id)}
       <button
         type="button"
