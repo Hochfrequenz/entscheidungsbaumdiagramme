@@ -72,9 +72,8 @@ flowchart TD
 
 > The app runs as a container on the self-hosted
 > [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
-> `ebd-stage`); image updates are pull requests there. The old production hostname
-> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The former Azure Static Web App
-> workflows and `staticwebapp.config.json` have been removed.
+> `ebd-stage`); image updates are pull requests there. The hostname
+> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`.
 
 ### 🔐 Auth0 authentication
 
