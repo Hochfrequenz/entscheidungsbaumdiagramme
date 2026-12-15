@@ -25,6 +25,13 @@ class Source(_Model):
     data_date: str | None = None
 
 
+class Links(_Model):
+    """Ready-made URLs for the human: this EBD in the web app, the AHB per Prüfidentifikator in AHB-Tabellen."""
+
+    app: str | None = None
+    ahb: dict[str, str] = {}
+
+
 class EbdBrief(_Model):
     """Catalog entry of an EBD."""
 
@@ -91,6 +98,7 @@ class PidResponse(_Model):
     ebds: list[EbdBrief]
     hints: list[str] = []
     source: Source
+    links: Links = Links()
 
 
 class StepSubRow(_Model):
@@ -151,6 +159,7 @@ class GetEbdResponse(_Model):
     removed_result_codes: list[str] | None = None
     remaining_result_codes: list[str] | None = None
     unreachable_step_count: int | None = None
+    links: Links = Links()
 
 
 class StepAnswer(_Model):
@@ -201,6 +210,7 @@ class ResultCodeResponse(_Model):
     """Question text per step number, for every step referenced by routes and certain_steps (listed once)."""
     hints: list[str] = []
     source: Source
+    links: Links = Links()
 
 
 class AssumedAnswer(_Model):
@@ -233,6 +243,7 @@ class ExplainResponse(_Model):
     """Question text per step number of the assumed steps and the certain steps (listed once, not per outcome)."""
     hints: list[str] = []
     source: Source
+    links: Links = Links()
 
 
 class SearchHit(_Model):

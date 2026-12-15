@@ -39,7 +39,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from ebd_mcp import tools
+from ebd_mcp import links, tools
 from ebd_mcp.auth import build_auth
 from ebd_mcp.family import not_here, reference, web_url
 from ebd_mcp.format_versions import today_berlin
@@ -229,6 +229,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         mask_error_details=True,
     )
 
+    app_origin = links.app_origin(settings)
+
     @mcp.tool(
         name="list_format_versions",
         annotations=_READ_ONLY,
@@ -317,7 +319,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).", ge=0, le=_MAX_ROUTES)
         ] = 5,
     ) -> ResultCodeResponse:
-        return _unwrap(tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes))
+        return _unwrap(
+            tools.get_result_code(
+                store, today_berlin(), ebd_code, result_code, format_version, max_routes, app_origin=app_origin
+            )
+        )
 
     @mcp.tool(
         name="get_ebd",
@@ -350,7 +356,11 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         ] = None,
         assume: AssumeParam = None,
     ) -> GetEbdResponse:
-        return _unwrap(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
+        return _unwrap(
+            tools.get_ebd(
+                store, today_berlin(), ebd_code, format_version, view, step_number, assume, app_origin=app_origin
+            )
+        )
 
     @mcp.tool(
         name="explain_ebd_outcomes",
@@ -382,7 +392,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         format_version: FormatVersionParam = None,
     ) -> ExplainResponse:
         return _unwrap(
-            tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, result_codes, assume, format_version)
+            tools.explain_ebd_outcomes(
+                store, today_berlin(), ebd_code, result_codes, assume, format_version, app_origin=app_origin
+            )
         )
 
     @mcp.custom_route("/healthz", methods=["GET"])
