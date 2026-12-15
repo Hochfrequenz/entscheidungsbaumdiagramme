@@ -335,7 +335,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         description=(
             "The EBD-Baum, optionally filtered by assumed answers (assume). view=summary (default): "
             "metadata, PIDs (null: FV without PID mapping; []: no PID), Bemerkung, Schrittanzahl, "
-            "all Ergebnis-Codes, Mehrschritt-Anweisungen; "
+            "all Ergebnis-Codes, Mehrschritt-Anweisungen. "
+            "PIDs and links.ahb are filled only in view=summary; in other views null and {} say nothing about the "
+            "mapping. "
             "view=questions: all Prüffragen (Schrittnummer, question, is_decision) without branches and codes - "
             "recommended entry point for finding assumptions; view=step: one Schritt by step_number; view=full only on "
             "explicit request - large. With assume, each view shows only what remains reachable under the "
