@@ -11,10 +11,10 @@
   }
 </script>
 
-<div class="relative">
+<div class="relative shrink-0 w-[clamp(150px,calc(100vw_-_1620px),190px)]">
   <label
     for="result-select"
-    class="absolute top-0.5 left-3 -translate-y-1/2 text-xs text-slate-500 bg-white px-1 rounded z-10"
+    class="absolute top-0.5 left-3 -translate-y-1/2 text-xs text-slate-500 bg-white px-1 rounded z-10 whitespace-nowrap"
   >
     Ergebnis hervorheben
   </label>
@@ -23,7 +23,7 @@
     value={selected}
     on:change={handleChange}
     disabled={isDisabled || groups.length === 0}
-    class="w-[190px] rounded-full bg-secondary text-[16px] py-3 px-4 text-black/70 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+    class="w-full text-ellipsis overflow-hidden whitespace-nowrap rounded-full bg-secondary text-[16px] py-3 px-4 text-black/70 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
   >
     <option value="">kein Ergebnis gewählt</option>
     {#each groups as group (group.key)}

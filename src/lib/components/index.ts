@@ -15,6 +15,7 @@ export { default as IconLogo } from "$lib/components/shared/icon-logo.svelte";
 export { default as IconLogoWithText } from "$lib/components/shared/icon-logo-with-text.svelte";
 export { default as IconLogout } from "$lib/components/shared/icon-logout.svelte";
 export { default as IconPlant } from "$lib/components/shared/icon-plant.svelte";
+export { default as McpPanel } from "$lib/components/shared/mcp-panel.svelte";
 export { default as Tabs } from "$lib/components/shared/tabs.svelte";
 
 // features

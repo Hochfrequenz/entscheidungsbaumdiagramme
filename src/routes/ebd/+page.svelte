@@ -10,6 +10,7 @@
     ExportPumlButton,
     ExportSvgButton,
     Header,
+    McpPanel,
     ResultSelect,
     SvgContainer,
   } from "$lib/components";
@@ -298,6 +299,7 @@
             !svgContent ||
             isMissingEbd(selectedFormatVersion, selectedEbd)}
         />
+        <McpPanel {selectedEbd} />
         <AuthButton />
       </div>
     </svelte:fragment>
