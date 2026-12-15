@@ -18,7 +18,7 @@ FAMILY: tuple[FamilyMember, ...] = (
     FamilyMember(
         "fristenkalender",
         "Fristenkalender",
-        "https://fristenkalender-api.happyfield-64ecc075.westeurope.azurecontainerapps.io/mcp",
+        "https://fristenkalender-api.hochfrequenz.app/mcp",
         "add_working_days",
     ),
     FamilyMember("bedingungsbaum", "Bedingungsbaum", "https://ahbicht.hochfrequenz.app/mcp", "parse_expression"),
