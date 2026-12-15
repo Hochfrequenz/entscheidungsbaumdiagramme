@@ -4,6 +4,7 @@
   import { beforeNavigate } from "$app/navigation";
   import { base } from "$app/paths";
   import { CopyButton } from "$lib/components";
+  import { HEADER_BUTTON } from "$lib/header-button";
   import { buildMcpPanel } from "$lib/mcp-panel";
 
   export let selectedEbd = "";
@@ -95,15 +96,14 @@
     aria-label={LABEL}
     title={LABEL}
     on:click={toggle}
-    class="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-sm font-medium text-black/70 ring-1 ring-black/5 hover:ring-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 mcpword:w-auto mcpword:gap-2 mcpword:px-3"
+    class="{HEADER_BUTTON} w-12 px-0 mcpword:w-auto mcpword:px-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
   >
     <img
       src="{base}/companystylesheet/icons/ai.svg"
       alt=""
       aria-hidden="true"
-      width="14"
-      height="14"
-      class="h-3.5 w-3.5"
+      width="18"
+      height="18"
     />
     <span class="sr-only mcpword:not-sr-only">MCP</span>
   </button>

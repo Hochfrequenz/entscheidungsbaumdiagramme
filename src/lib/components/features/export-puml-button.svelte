@@ -4,6 +4,7 @@
   import { base } from "$app/paths";
   import { IconDownload } from "$lib/components";
   import { isMissingEbd } from "$lib/data/missing-ebds";
+  import { HEADER_BUTTON } from "$lib/header-button";
 
   export let currentFormatVersion: string = "";
   export let currentEbd: string = "";
@@ -107,7 +108,9 @@
 {#if isPumlAvailable}
   <button
     on:click={handleExport}
-    class="flex flex-row items-center gap-2 rounded-full bg-secondary text-[16px] py-3 px-5 text-black/70 transition-opacity duration-200 whitespace-nowrap min-w-[150px] justify-center"
+    class="{HEADER_BUTTON} transition-opacity duration-200 w-12 px-0 hdrwords:w-auto hdrwords:min-w-[150px] hdrwords:px-5"
+    aria-label="Export PUML"
+    title="Export PUML"
     class:opacity-30={isDisabled || !isExportReady}
     class:cursor-not-allowed={!isExportReady}
     disabled={isDisabled || !isExportReady}
@@ -115,7 +118,8 @@
     {#if downloadStarted}
       {remainingSeconds} s
     {:else}
-      <IconDownload /> Export PUML
+      <IconDownload />
+      <span class="hidden hdrwords:inline">Export PUML</span>
     {/if}
   </button>
 {/if}
