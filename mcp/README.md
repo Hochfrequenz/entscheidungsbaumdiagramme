@@ -147,6 +147,7 @@ URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.ho
 
 - **claude.ai:** Einstellungen → Konnektoren → Custom Connector hinzufügen, URL `https://ebd.hochfrequenz.app/mcp`.
 - **Claude Code:** `claude mcp add --transport http ebd https://ebd.hochfrequenz.app/mcp`, danach im Prompt `/mcp` öffnen und "Authenticate" wählen.
+- **Codex:** `codex mcp add ebd --url https://ebd.hochfrequenz.app/mcp`, danach `codex mcp login ebd`.
 
 Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
 Kollegen können sich stattdessen per Microsoft Entra ID (Hochfrequenz-SSO) anmelden, z. B. über Griddy (M365 Copilot / Teams), sobald `MCP_ENTRA_*` gesetzt ist.
