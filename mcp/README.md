@@ -41,6 +41,14 @@ Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnun
 
 Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet AHB-Tabellen (get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp).
 
+### Links in den Antworten
+
+Antworten, die etwas benennen, das eine andere App anzeigen kann, tragen fertige URLs im Feld `links` (der Server baut sie aus vorhandenen Daten, ohne Abfrage; Fehler und Listen haben keine):
+
+- `links.app`: dieses EBD in der Web-App, `{Ursprung}/ebd/?formatversion=FVxxxx&ebd=E_xxxx` (kanonischer Schlüssel und aufgelöste FV der Antwort, nie die Eingabe). In `get_ebd` (alle Views), `get_result_code` und `explain_ebd_outcomes`; sonst `null`. Der Ursprung ist die Umgebung des Servers (Host von `MCP_RESOURCE`/Audience, lokal ohne Auth `https://ebd.hochfrequenz.app`).
+- `links.ahb`: Prüfidentifikator → AHB in AHB-Tabellen, `https://ahb-tabellen.hochfrequenz.app/ahb/FVxxxx/{PID}` (immer Produktion). In `get_ebd` `view=summary` je Element von `pruefidentifikatoren` (leer ohne PID oder ohne PID-Zuordnung) und in `find_ebds_by_pruefidentifikator` für die gefragte PID; sonst `{}`.
+- `source.link` (Ursprungsdokument des EBD) bleibt unverändert.
+
 Sprachkonvention: Tool- und Parameterbeschreibungen sowie Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) sind englisch; fachliche Begriffe (z.B. Prüfidentifikator, Ergebnis-Code, Prüffrage), Rollenkürzel, Texte aus den Daten und deutsche Beispielanfragen bleiben deutsch.
 Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlerergebnis (`isError: true`) mit `error`, `message`, `hints` und `candidates` zurück.
 
