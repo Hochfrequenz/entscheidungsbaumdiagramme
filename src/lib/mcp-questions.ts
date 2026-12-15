@@ -14,3 +14,10 @@ export function mcpQuestion(selectedEbd: string): string {
     : MCP_QUESTION_FALLBACK_KEY;
   return `Welche Antwortcodes kann ${key} liefern, und wann?`;
 }
+
+/** The three example questions on `/mcp-info`. The first is the panel's fallback question. */
+export const MCP_INFO_QUESTIONS: readonly string[] = [
+  mcpQuestion(MCP_QUESTION_FALLBACK_KEY),
+  "Welche EBDs gehören zum Prüfidentifikator 55001?",
+  `Wie komme ich in ${MCP_QUESTION_FALLBACK_KEY} zum Antwortcode A05?`,
+];

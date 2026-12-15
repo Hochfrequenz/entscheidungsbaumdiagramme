@@ -4,6 +4,7 @@
   import { CodeBlock, CopyButton, Tabs } from "$lib/components";
   import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
   import { ownMcpUrl, PROD_MCP_URL } from "$lib/mcp-own-url";
+  import { MCP_INFO_QUESTIONS } from "$lib/mcp-questions";
 
   // The URL of the host this page is served from, see `ownMcpUrl` (prod outside *.hochfrequenz.app).
   const mcpUrl = browser ? ownMcpUrl(window.location) : PROD_MCP_URL;
@@ -76,6 +77,18 @@
   >
     <h1 class="text-3xl pb-3">MCP-Integration</h1>
 
+    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Fragen</h2>
+    <ul class="space-y-2" data-testid="fragen">
+      {#each MCP_INFO_QUESTIONS as q (q)}
+        <li
+          class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+        >
+          <span class="flex-1 min-w-0 break-words">{q}</span>
+          <div class="flex-none"><CopyButton text={q} /></div>
+        </li>
+      {/each}
+    </ul>
+
     <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">
       Server-Adresse
     </h2>
@@ -84,39 +97,6 @@
       Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für
       diese App.
     </p>
-
-    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Alle fünf</h2>
-    <Tabs tabs={clientTabs} name="alle-fuenf" label="Alle fünf" let:active>
-      {#if active === "claude"}
-        <ul class="space-y-2">
-          {#each MCP_FAMILY as e (e.slug)}
-            <li>
-              <strong>{e.displayName}</strong>
-              <div
-                class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
-              >
-                <code class="flex-1 min-w-0 font-mono text-sm break-all"
-                  >{e.mcpUrl}</code
-                >
-                <div class="flex-none"><CopyButton text={e.mcpUrl} /></div>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {:else if active === "claude-code"}
-        <CodeBlock text={familyClaudeCode} />
-      {:else if active === "vscode"}
-        <p class="text-sm mb-1 opacity-70">
-          <code class="font-mono">.vscode/mcp.json</code>
-        </p>
-        <CodeBlock text={familyVsCode} />
-      {:else}
-        <p class="text-sm mb-1 opacity-70">
-          <code class="font-mono">opencode.json</code>
-        </p>
-        <CodeBlock text={familyOpencode} />
-      {/if}
-    </Tabs>
 
     <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Einrichtung</h2>
     <Tabs tabs={clientTabs} name="einrichtung" label="Einrichtung" let:active>
@@ -163,6 +143,39 @@
           rel="noopener noreferrer">Anleitung</a
         >
       </p>
+    </Tabs>
+
+    <h2 class="font-semibold uppercase tracking-wide mt-6 mb-2">Alle fünf</h2>
+    <Tabs tabs={clientTabs} name="alle-fuenf" label="Alle fünf" let:active>
+      {#if active === "claude"}
+        <ul class="space-y-2">
+          {#each MCP_FAMILY as e (e.slug)}
+            <li>
+              <strong>{e.displayName}</strong>
+              <div
+                class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
+              >
+                <code class="flex-1 min-w-0 font-mono text-sm break-all"
+                  >{e.mcpUrl}</code
+                >
+                <div class="flex-none"><CopyButton text={e.mcpUrl} /></div>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else if active === "claude-code"}
+        <CodeBlock text={familyClaudeCode} />
+      {:else if active === "vscode"}
+        <p class="text-sm mb-1 opacity-70">
+          <code class="font-mono">.vscode/mcp.json</code>
+        </p>
+        <CodeBlock text={familyVsCode} />
+      {:else}
+        <p class="text-sm mb-1 opacity-70">
+          <code class="font-mono">opencode.json</code>
+        </p>
+        <CodeBlock text={familyOpencode} />
+      {/if}
     </Tabs>
 
     <p class="mt-8 text-sm">
