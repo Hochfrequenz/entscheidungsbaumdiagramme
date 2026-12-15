@@ -182,6 +182,14 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
         assert "[] = Schritt without a yes/no decision" in (tools[name].description or ""), name
 
 
+def test_get_ebd_description_says_pids_and_ahb_links_are_summary_only(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    assert (
+        "PIDs and links.ahb are filled only in view=summary; in other views null and {} say nothing about the mapping."
+        in (tools["get_ebd"].description or "")
+    )
+
+
 def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None:
     """Issue #806: the client learns that word starts and inflected forms match, umlaut plurals do not."""
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
