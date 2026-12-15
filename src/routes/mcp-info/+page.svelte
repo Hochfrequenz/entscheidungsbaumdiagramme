@@ -83,7 +83,7 @@
         <li
           class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
         >
-          <span class="flex-1 min-w-0 break-words">{q}</span>
+          <span class="flex-1 min-w-0 text-sm break-words">{q}</span>
           <div class="flex-none"><CopyButton text={q} /></div>
         </li>
       {/each}
