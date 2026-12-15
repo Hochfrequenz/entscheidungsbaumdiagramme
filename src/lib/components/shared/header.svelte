@@ -53,7 +53,7 @@
       aria-label="Global"
     >
       <!-- The fields shrink down to 120 px each; the group stops shrinking at 740 px (its content at that point), below which the header overflows to the right as before. -->
-      <div class="flex items-center gap-4 min-w-[740px]">
+      <div class="flex items-center gap-4 min-w-[740px] hdrwords:min-w-[920px]">
         <div class="flex pt-1 shrink-0">
           <a href="{base}/" class="w-7 h-7" title="landingpage">
             <IconLogo size={23} />
@@ -62,7 +62,9 @@
             Entscheidungsbaumdiagramme
           </span>
         </div>
-        <div class="w-[245px] min-w-[120px] flex items-center pl-1 pb-1">
+        <div
+          class="w-[245px] min-w-[120px] hdrwords:min-w-[200px] flex items-center pl-1 pb-1"
+        >
           <FormatVersionSelect
             {formatVersions}
             selectedVersion={selectedFormatVersion}
@@ -70,7 +72,9 @@
           />
         </div>
         <div class="flex items-center gap-1 pl-[2px] pb-1 min-w-0">
-          <div class="w-[298px] min-w-[120px] flex items-center">
+          <div
+            class="w-[298px] min-w-[120px] hdrwords:min-w-[220px] flex items-center"
+          >
             <EbdInput
               ebds={ebdList}
               disabled={!hasFormatVersionSelected}
