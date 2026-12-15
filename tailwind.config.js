@@ -3,6 +3,10 @@ export default {
   content: ["./src/**/*.{html,js,svelte,ts}"],
   theme: {
     extend: {
+      screens: {
+        // Width from which the header has room for the word "MCP" (measured in Chromium with Roboto loaded).
+        mcpword: "1810px",
+      },
       colors: {
         primary: "#8ba2d7",
         secondary: "#c2cee9",
