@@ -12,9 +12,18 @@
 
   let isLoading = true;
 
+  // Reachable without login. The site uses trailingSlash = "always", but accept both forms.
+  function isPublicPath(pathname: string): boolean {
+    return (
+      pathname === `${base}/` ||
+      pathname === `${base}/mcp-info/` ||
+      pathname === `${base}/mcp-info`
+    );
+  }
+
   function sendToLandingPage() {
     const { pathname, search, hash } = window.location;
-    if (pathname !== `${base}/`) {
+    if (!isPublicPath(pathname)) {
       auth.rememberReturnTo(pathname + search + hash);
     }
     goto(`${base}/`);
@@ -51,13 +60,13 @@
     }
 
     isAuthenticated.subscribe((value: boolean) => {
-      if (!value && !isLoading && $page.url.pathname !== `${base}/`) {
+      if (!value && !isLoading && !isPublicPath($page.url.pathname)) {
         sendToLandingPage();
       }
     });
   });
 
-  $: if (!$isAuthenticated && !isLoading && $page.url.pathname !== `${base}/`) {
+  $: if (!$isAuthenticated && !isLoading && !isPublicPath($page.url.pathname)) {
     sendToLandingPage();
   }
 

@@ -1,5 +1,7 @@
 // shared components
 export { default as AuthButton } from "$lib/components/shared/auth-button.svelte";
+export { default as CodeBlock } from "$lib/components/shared/code-block.svelte";
+export { default as CopyButton } from "$lib/components/shared/copy-button.svelte";
 export { default as ErrorPage } from "$lib/components/shared/error-page.svelte";
 export { default as Footer } from "$lib/components/shared/footer.svelte";
 export { default as FooterTools } from "$lib/components/shared/footer-tools.svelte";
@@ -13,6 +15,7 @@ export { default as IconLogo } from "$lib/components/shared/icon-logo.svelte";
 export { default as IconLogoWithText } from "$lib/components/shared/icon-logo-with-text.svelte";
 export { default as IconLogout } from "$lib/components/shared/icon-logout.svelte";
 export { default as IconPlant } from "$lib/components/shared/icon-plant.svelte";
+export { default as Tabs } from "$lib/components/shared/tabs.svelte";
 
 // features
 export { default as EbdInput } from "$lib/components/features/ebd-input.svelte";
