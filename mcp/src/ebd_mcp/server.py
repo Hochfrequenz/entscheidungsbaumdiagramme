@@ -31,7 +31,7 @@ from fastmcp.exceptions import ToolError as FastMcpToolError
 from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
-from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
+from mcp.types import CallToolRequestParams, Icon, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field, StrictBool
 from starlette.applications import Starlette
 from starlette.middleware import Middleware as AsgiMiddleware
@@ -41,6 +41,7 @@ from starlette.routing import Route
 
 from ebd_mcp import tools
 from ebd_mcp.auth import build_auth
+from ebd_mcp.family import not_here, reference, web_url
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.responses import (
     PRUEFIDENTIFIKATOR_INPUT,
@@ -81,6 +82,10 @@ TOOL_NAMES: frozenset[str] = frozenset(
 # closed data set
 _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 
+_AHB_REF = reference("ahb-tabellen")
+_WEB_URL = web_url("ebd")  # always the prod URL, also on stage
+_ICON = Icon(src=f"{_WEB_URL}/favicon/android-chrome-192x192.png", mime_type="image/png", sizes=["192x192"])
+
 _INSTRUCTIONS = (
     "Entscheidungsbaumdiagramme (EBD) des BDEW, maschinenlesbar, nur lesend. "
     "Einstieg: Prüfidentifikator bekannt → find_ebds_by_pruefidentifikator; sonst search_ebds oder list_ebds. "
@@ -88,7 +93,8 @@ _INSTRUCTIONS = (
     "mit assume gefiltert); explain_ebd_outcomes = gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes "
     "(result_codes Pflicht); get_result_code = alle Wege zu einem Code (z.B. A04). "
     "Annahmen (assume) nur für feststehende Rahmenbedingungen, nie für nachrichtenabhängige Prüfungen. "
-    "Ohne format_version gilt die heute (Europe/Berlin) gültige FV ('current'), nicht die neueste; "
+    + not_here((("content of a Prüfidentifikator (segments, codes)", "ahb-tabellen"),))
+    + " Ohne format_version gilt die heute (Europe/Berlin) gültige FV ('current'), nicht die neueste; "
     "jede Antwort nennt die verwendete FV und die Quelle."
 )
 
@@ -212,7 +218,9 @@ def _health_response(store: EbdStore) -> JSONResponse:
 def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     """The FastMCP server with all read-only EBD tools, auth (if configured) and ``GET /healthz``."""
     mcp = FastMCP(
-        name="EBD MCP",
+        name="ebd",
+        website_url=_WEB_URL,
+        icons=[_ICON],
         instructions=_INSTRUCTIONS,
         version=_server_version(),
         auth=build_auth(settings),
@@ -254,8 +262,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         annotations=_READ_ONLY,
         description=(
             "Alle EBDs zu einem Prüfidentifikator (PID, z.B. 55003) mit Kurz-Metadaten. Ohne PID-Zuordnung "
-            "→ search_ebds. Welche PID ein Prozess hat bzw. was eine PID enthält → ahb-tabellen MCP (get_ahb)."
-            + _FV_RULE
+            "→ search_ebds. Welche PID ein Prozess hat bzw. was eine PID enthält → " + _AHB_REF + "." + _FV_RULE
         ),
     )
     def find_ebds_by_pruefidentifikator(
