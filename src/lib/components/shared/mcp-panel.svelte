@@ -46,8 +46,9 @@
     open = false;
   });
 
+  // On the document, not the root: after a click on plain text in the panel the focus is on body.
   function onKeydown(e: KeyboardEvent) {
-    if (open && e.key === "Escape") {
+    if (open && e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
       closeToButton();
     }
@@ -76,13 +77,12 @@
   }
 </script>
 
-<svelte:window on:pointerdown={onPointerdown} />
+<svelte:window on:pointerdown={onPointerdown} on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={root}
   class="relative shrink-0 self-center"
-  on:keydown={onKeydown}
   on:focusout={onFocusout}
 >
   <button
