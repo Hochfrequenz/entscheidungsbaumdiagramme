@@ -2,7 +2,7 @@
   import { browser } from "$app/environment";
   import { base } from "$app/paths";
   import { CodeBlock, CopyButton, Tabs } from "$lib/components";
-  import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
+  import { CURSOR_CLIENT_ID, MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
   import { ownMcpUrl, PROD_MCP_URL } from "$lib/mcp-own-url";
   import { MCP_INFO_QUESTIONS } from "$lib/mcp-questions";
 
@@ -11,6 +11,7 @@
 
   // Only clients verified against this server are listed. Add one only after verifying it.
   // Codex verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
+  // Cursor: verified on 2026-12-16 with Cursor 3.35.4 against AHB-Tabellen, Hochfrequenz/hf-apps-collection#111.
   const linkClass = "font-medium underline hover:no-underline";
   const docs: Record<string, string> = {
     claude:
@@ -19,6 +20,7 @@
     vscode: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers",
     opencode: "https://opencode.ai/docs/mcp-servers/",
     codex: "https://developers.openai.com/codex/mcp",
+    cursor: "https://cursor.com/docs/mcp",
   };
   const clientTabs = [
     { id: "claude", label: "Claude" },
@@ -26,6 +28,7 @@
     { id: "vscode", label: "VS Code" },
     { id: "opencode", label: "opencode" },
     { id: "codex", label: "Codex" },
+    { id: "cursor", label: "Cursor" },
   ];
 
   const claudeCodeCommand = `claude mcp add --transport http ${OWN_SLUG} ${mcpUrl}`;
@@ -38,6 +41,23 @@
   const familyCodex = MCP_FAMILY.map(
     (e) => `codex mcp add ${e.slug} --url ${e.mcpUrl}`,
   ).join("\n");
+  // Cursor, like Codex, always gets the production URLs (also on stage and preview): the client
+  // id is only confirmed for the production servers.
+  const cursorAuth = { CLIENT_ID: CURSOR_CLIENT_ID };
+  const ownCursor = JSON.stringify(
+    { mcpServers: { [OWN_SLUG]: { url: PROD_MCP_URL, auth: cursorAuth } } },
+    null,
+    2,
+  );
+  const familyCursor = JSON.stringify(
+    {
+      mcpServers: Object.fromEntries(
+        MCP_FAMILY.map((e) => [e.slug, { url: e.mcpUrl, auth: cursorAuth }]),
+      ),
+    },
+    null,
+    2,
+  );
   const familyVsCode = JSON.stringify(
     {
       servers: Object.fromEntries(
@@ -140,6 +160,15 @@
           Die Adresse genau so eingeben, wie angezeigt, ohne abschließenden
           Schrägstrich: Codex leitet daraus seine Client-Kennung ab.
         </p>
+      {:else if active === "cursor"}
+        <p class="text-sm mb-1 opacity-70">
+          In <code class="font-mono">~/.cursor/mcp.json</code> eintragen:
+        </p>
+        <CodeBlock text={ownCursor} />
+        <p class="text-sm mt-1 opacity-70">
+          Danach in den Cursor-Einstellungen unter MCP anmelden. Meldet der Chat
+          trotzdem, dass die Anmeldung fehlt, dort noch einmal anmelden.
+        </p>
       {:else}
         <p class="text-sm mb-1 opacity-70">
           In deine <code class="font-mono">opencode.json</code> eintragen
@@ -187,6 +216,11 @@
         <CodeBlock text={familyVsCode} />
       {:else if active === "codex"}
         <CodeBlock text={familyCodex} />
+      {:else if active === "cursor"}
+        <p class="text-sm mb-1 opacity-70">
+          <code class="font-mono">~/.cursor/mcp.json</code>
+        </p>
+        <CodeBlock text={familyCursor} />
       {:else}
         <p class="text-sm mb-1 opacity-70">
           <code class="font-mono">opencode.json</code>
