@@ -150,7 +150,7 @@ URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.ho
 - **Codex:** `codex mcp add ebd --url https://ebd.hochfrequenz.app/mcp`, danach `codex mcp login ebd`.
 - **Cursor:** in `~/.cursor/mcp.json` eintragen: `{"mcpServers": {"ebd": {"url": "https://ebd.hochfrequenz.app/mcp", "auth": {"CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ"}}}}`, danach in den Cursor-Einstellungen unter MCP anmelden.
 
-Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. claude.ai, Claude Code und Codex identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD). Cursor nutzt die vorregistrierte öffentliche Client-ID aus dem Eintrag oben (kein Secret). Dynamic Client Registration ist im Tenant deaktiviert.
 Kollegen können sich stattdessen per Microsoft Entra ID (Hochfrequenz-SSO) anmelden, z. B. über Griddy (M365 Copilot / Teams), sobald `MCP_ENTRA_*` gesetzt ist.
 
 ## Deployment-Hinweise (hf-apps-collection)
@@ -180,7 +180,7 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 ## Auth0
 
-Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR). Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
+Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR); Cursor nutzt stattdessen die vorregistrierte Client-ID. Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
 
 Die einmaligen Schritte bis zum Go-live (APIs anlegen, Deployment, Prüfung) stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).
 
