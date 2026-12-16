@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { beforeNavigate } from "$app/navigation";
   import { base } from "$app/paths";
@@ -46,7 +46,7 @@
     open = false;
   });
 
-  // On the document, not the root: after a click on plain text in the panel the focus is on body.
+  // On the window, not the root: after a click on plain text in the panel the focus is on body.
   function onKeydown(e: KeyboardEvent) {
     if (open && e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
@@ -73,7 +73,9 @@
     if (target && root.contains(target)) return;
     open = false;
     if (target?.closest(FOCUSABLE)) return;
-    tick().then(() => button?.focus());
+    // Without preventDefault the mousedown that follows moves the focus on to body.
+    e.preventDefault();
+    button?.focus();
   }
 </script>
 
