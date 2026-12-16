@@ -10,6 +10,7 @@
   const mcpUrl = browser ? ownMcpUrl(window.location) : PROD_MCP_URL;
 
   // Only clients verified against this server are listed. Add one only after verifying it.
+  // Codex verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
   const linkClass = "font-medium underline hover:no-underline";
   const docs: Record<string, string> = {
     claude:
@@ -17,17 +18,25 @@
     "claude-code": "https://code.claude.com/docs/en/mcp",
     vscode: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers",
     opencode: "https://opencode.ai/docs/mcp-servers/",
+    codex: "https://developers.openai.com/codex/mcp",
   };
   const clientTabs = [
     { id: "claude", label: "Claude" },
     { id: "claude-code", label: "Claude Code" },
     { id: "vscode", label: "VS Code" },
     { id: "opencode", label: "opencode" },
+    { id: "codex", label: "Codex" },
   ];
 
   const claudeCodeCommand = `claude mcp add --transport http ${OWN_SLUG} ${mcpUrl}`;
   const familyClaudeCode = MCP_FAMILY.map(
     (e) => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`,
+  ).join("\n");
+  // Codex differs: its client identification is tied to the exact URL and only the production
+  // URL is registered, so this block shows PROD_MCP_URL on every environment.
+  const codexCommands = `codex mcp add ${OWN_SLUG} --url ${PROD_MCP_URL}\ncodex mcp login ${OWN_SLUG}`;
+  const familyCodex = MCP_FAMILY.map(
+    (e) => `codex mcp add ${e.slug} --url ${e.mcpUrl}`,
   ).join("\n");
   const familyVsCode = JSON.stringify(
     {
@@ -125,6 +134,12 @@
           In <code class="font-mono">.vscode/mcp.json</code> eintragen:
         </p>
         <CodeBlock text={ownVsCode} />
+      {:else if active === "codex"}
+        <CodeBlock text={codexCommands} />
+        <p class="text-sm mt-1 opacity-70">
+          Die Adresse genau so eingeben, wie angezeigt, ohne abschließenden
+          Schrägstrich: Codex leitet daraus seine Client-Kennung ab.
+        </p>
       {:else}
         <p class="text-sm mb-1 opacity-70">
           In deine <code class="font-mono">opencode.json</code> eintragen
@@ -170,6 +185,8 @@
           <code class="font-mono">.vscode/mcp.json</code>
         </p>
         <CodeBlock text={familyVsCode} />
+      {:else if active === "codex"}
+        <CodeBlock text={familyCodex} />
       {:else}
         <p class="text-sm mb-1 opacity-70">
           <code class="font-mono">opencode.json</code>
