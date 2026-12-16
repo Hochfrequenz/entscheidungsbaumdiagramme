@@ -52,8 +52,9 @@
       class="flex items-center px-6 py-2 border-b border-white/10"
       aria-label="Global"
     >
-      <div class="flex items-center gap-4">
-        <div class="flex pt-1">
+      <!-- The fields shrink down to 120 px each; the group stops shrinking at 742 px (its content at that point), below which the header overflows to the right as before. -->
+      <div class="flex items-center gap-4 min-w-[742px] hdrwords:min-w-[922px]">
+        <div class="flex pt-1 shrink-0">
           <a href="{base}/" class="w-7 h-7" title="landingpage">
             <IconLogo size={23} />
           </a>
@@ -61,15 +62,19 @@
             Entscheidungsbaumdiagramme
           </span>
         </div>
-        <div class="min-w-[245px] flex items-center pl-1 pb-1">
+        <div
+          class="w-[245px] min-w-[120px] hdrwords:min-w-[200px] flex items-center pl-1 pb-1"
+        >
           <FormatVersionSelect
             {formatVersions}
             selectedVersion={selectedFormatVersion}
             onSelect={onFormatVersionSelect}
           />
         </div>
-        <div class="flex items-center gap-1 pl-[2px] pb-1">
-          <div class="min-w-[298px] flex items-center">
+        <div class="flex items-center gap-1 pl-[2px] pb-1 min-w-0">
+          <div
+            class="w-[298px] min-w-[120px] hdrwords:min-w-[220px] flex items-center"
+          >
             <EbdInput
               ebds={ebdList}
               disabled={!hasFormatVersionSelected}
@@ -78,7 +83,7 @@
               onSelect={onEbdSelect}
             />
           </div>
-          <div class="flex items-center gap-4 pl-1.5">
+          <div class="flex items-center gap-4 pl-1.5 shrink-0">
             <div class="pt-2 pr-2">
               <EbdNavigation
                 currentEbds={ebdList}
@@ -108,7 +113,7 @@
 
       <div class="flex-1"></div>
 
-      <div class="flex items-center">
+      <div class="flex items-center shrink-0">
         <slot name="actions" />
       </div>
     </nav>

@@ -4,7 +4,7 @@
 ![Formatting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/formatting.yml/badge.svg)
 ![Building status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/building.yml/badge.svg)
 
-Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31); [details](#-mcp-server))
+Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` ([details](#-mcp-server))
 
 ### ⚙️ Setting up development environment
 
@@ -68,16 +68,12 @@ flowchart TD
     hf-apps-collection| H("ebd.hochfrequenz.app")
     M -.->|/mcp, rolling out| S
     M -.->|/mcp, rolling out| H
-    C -.->|legacy Azure Static Web App:
-    push to main| E("ebd.stage.hochfrequenz.de")
 ```
 
 > The app runs as a container on the self-hosted
 > [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
-> `ebd-stage`); image updates are pull requests there. The old production hostname
-> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The Azure Static Web App workflows still
-> run until the migration off Azure is finished: PR previews, pushes to `main` to
-> `ebd.stage.hochfrequenz.de`, and releases to the old production Static Web App behind that redirect.
+> `ebd-stage`); image updates are pull requests there. The hostname
+> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`.
 
 ### 🔐 Auth0 authentication
 
@@ -148,4 +144,4 @@ production, and why `npm run dev` and Cloudflare Pages previews keep working unc
 
 Neben der Website gibt es einen nur lesenden [MCP](https://modelcontextprotocol.io)-Server, der die EBDs direkt in KI-Assistenten (z. B. Claude) verfügbar macht.
 Er liegt in [`mcp/`](mcp/README.md) (Tools, Konfiguration, Datenupdate, Deployment) und wird als eigenes Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp` per Release mit Tag `mcp-v*` veröffentlicht.
-Eine Anleitung für Nutzer steht auf der Seite [`/mcp-info`](https://ebd.hochfrequenz.app/mcp-info/) (erfordert wie die ganze Website die Anmeldung); Server-Adresse: `https://ebd.hochfrequenz.app/mcp`.
+Eine Anleitung für Nutzer steht auf der Seite [`/mcp-info`](https://ebd.hochfrequenz.app/mcp-info/) (ohne Anmeldung lesbar); Server-Adresse: `https://ebd.hochfrequenz.app/mcp`.

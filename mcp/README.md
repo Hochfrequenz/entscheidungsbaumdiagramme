@@ -4,7 +4,7 @@ Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenles
 Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
 Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per OAuth 2.1 (Resource Server) mit Auth0 für Kunden und/oder Microsoft Entra ID für Kollegen (Hochfrequenz-SSO), wie `ahb-tabellen`.
 
-Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt wie die ganze Website eine Anmeldung voraus).
+Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (ohne Anmeldung lesbar).
 
 ## Tools
 
@@ -39,9 +39,17 @@ Ohne `assume` liest der Server die Ergebnisse aus den vorberechneten `*.outcomes
 
 Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
-Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
+Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet AHB-Tabellen (get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp).
 
-Sprachkonvention: Tool- und Parameterbeschreibungen sind deutsch, Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) englisch.
+### Links in den Antworten
+
+Antworten, die etwas benennen, das eine andere App anzeigen kann, tragen fertige URLs im Feld `links` (der Server baut sie aus vorhandenen Daten, ohne Abfrage; Fehler und Listen haben keine):
+
+- `links.app`: dieses EBD in der Web-App, `{Ursprung}/ebd/?formatversion=FVxxxx&ebd=E_xxxx` (kanonischer Schlüssel und aufgelöste FV der Antwort, nie die Eingabe). In `get_ebd` (alle Views), `get_result_code` und `explain_ebd_outcomes`; sonst `null`. Der Ursprung ist die Umgebung des Servers (Host von `MCP_RESOURCE`/Audience, lokal ohne Auth `https://ebd.hochfrequenz.app`).
+- `links.ahb`: Prüfidentifikator → AHB in AHB-Tabellen, `https://ahb-tabellen.hochfrequenz.app/ahb/FVxxxx/{PID}` (immer Produktion). In `get_ebd` `view=summary` je Element von `pruefidentifikatoren` (leer ohne PID oder ohne PID-Zuordnung) und in `find_ebds_by_pruefidentifikator` für die gefragte PID; sonst `{}`.
+- `source.link` (Ursprungsdokument des EBD) bleibt unverändert.
+
+Sprachkonvention: Tool- und Parameterbeschreibungen sowie Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) sind englisch; fachliche Begriffe (z.B. Prüfidentifikator, Ergebnis-Code, Prüffrage), Rollenkürzel, Texte aus den Daten und deutsche Beispielanfragen bleiben deutsch.
 Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlerergebnis (`isError: true`) mit `error`, `message`, `hints` und `candidates` zurück.
 
 ## Konfiguration (Umgebungsvariablen)
@@ -139,8 +147,10 @@ URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.ho
 
 - **claude.ai:** Einstellungen → Konnektoren → Custom Connector hinzufügen, URL `https://ebd.hochfrequenz.app/mcp`.
 - **Claude Code:** `claude mcp add --transport http ebd https://ebd.hochfrequenz.app/mcp`, danach im Prompt `/mcp` öffnen und "Authenticate" wählen.
+- **Codex:** `codex mcp add ebd --url https://ebd.hochfrequenz.app/mcp`, danach `codex mcp login ebd`.
+- **Cursor:** in `~/.cursor/mcp.json` eintragen: `{"mcpServers": {"ebd": {"url": "https://ebd.hochfrequenz.app/mcp", "auth": {"CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ"}}}}`, danach in den Cursor-Einstellungen unter MCP anmelden.
 
-Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. claude.ai, Claude Code und Codex identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD). Cursor nutzt die vorregistrierte öffentliche Client-ID aus dem Eintrag oben (kein Secret). Dynamic Client Registration ist im Tenant deaktiviert.
 Kollegen können sich stattdessen per Microsoft Entra ID (Hochfrequenz-SSO) anmelden, z. B. über Griddy (M365 Copilot / Teams), sobald `MCP_ENTRA_*` gesetzt ist.
 
 ## Deployment-Hinweise (hf-apps-collection)
@@ -170,7 +180,7 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 ## Auth0
 
-Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR). Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
+Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR); Cursor nutzt stattdessen die vorregistrierte Client-ID. Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
 
 Die einmaligen Schritte bis zum Go-live (APIs anlegen, Deployment, Prüfung) stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).
 

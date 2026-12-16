@@ -37,12 +37,21 @@
         {background}
         {textColor}
         text-[16px]
+        justify-center
+        h-12
+        shrink-0
         py-3
-        px-5
+        w-12
+        px-0
+        hdrwords:w-auto
+        hdrwords:px-5
         ring-1
         ring-black/5"
+      aria-label="Ausloggen"
+      title="Ausloggen"
     >
-      Ausloggen <IconLogout />
+      <span class="hidden hdrwords:inline">Ausloggen</span>
+      <IconLogout />
     </button>
   {/if}
 </div>
