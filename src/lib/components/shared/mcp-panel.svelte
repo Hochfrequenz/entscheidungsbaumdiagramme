@@ -73,9 +73,11 @@
     if (target && root.contains(target)) return;
     open = false;
     if (target?.closest(FOCUSABLE)) return;
-    // Without preventDefault the mousedown that follows moves the focus on to body.
-    e.preventDefault();
-    button?.focus();
+    // After the press: the mousedown that follows moves the focus to body. preventDefault would
+    // stop that, but also cancel mousedown for the content, e.g. dragging a diagram.
+    setTimeout(() => {
+      if (document.activeElement === document.body) button?.focus();
+    });
   }
 </script>
 
