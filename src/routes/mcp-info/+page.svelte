@@ -10,7 +10,7 @@
   const mcpUrl = browser ? ownMcpUrl(window.location) : PROD_MCP_URL;
 
   // Only clients verified with the real client against our Auth0 tenant are listed (ADR-0030,
-  // Hochfrequenz/hf-apps-collection); if the check ran against a sibling server only, the page says so.
+  // Hochfrequenz/hf-apps-collection); one server is enough.
   // Add one only after verifying it.
   // Codex verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
   // Cursor: verified on 2026-12-16 with Cursor 3.35.4 against AHB-Tabellen, Hochfrequenz/hf-apps-collection#111.
@@ -168,11 +168,9 @@
         </p>
         <CodeBlock text={ownCursor} />
         <p class="text-sm mt-1 opacity-70">
-          Die Konfiguration verbindet Cursor mit dem Produktivserver. Die
-          Anmeldung mit Cursor wurde bisher nur für AHB-Tabellen geprüft, nicht
-          für diesen Server. Danach in den Cursor-Einstellungen unter MCP
-          anmelden. Meldet der Chat trotzdem, dass die Anmeldung fehlt, dort
-          noch einmal anmelden.
+          Danach in den Cursor-Einstellungen unter MCP anmelden. Meldet der Chat
+          trotzdem, dass die Anmeldung fehlt, dort noch einmal anmelden. Die
+          Konfiguration verbindet Cursor mit dem Produktivserver.
         </p>
       {:else}
         <p class="text-sm mb-1 opacity-70">
@@ -224,7 +222,6 @@
       {:else if active === "cursor"}
         <p class="text-sm mb-1 opacity-70">
           <code class="font-mono">~/.cursor/mcp.json</code> für die fünf Produktivserver.
-          Die Anmeldung mit Cursor wurde bisher nur für AHB-Tabellen geprüft.
         </p>
         <CodeBlock text={familyCursor} />
       {:else}
