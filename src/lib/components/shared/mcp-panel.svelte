@@ -19,8 +19,6 @@
   let root: HTMLDivElement;
   let button: HTMLButtonElement;
   let panelId = "mcp-panel";
-  // Evaluated when the panel opens (the MaKo-Prozesse gate depends on the date).
-  let now = new Date();
   let location: { hostname: string; origin: string } = {
     hostname: "",
     origin: "",
@@ -32,10 +30,9 @@
     };
   });
 
-  $: content = buildMcpPanel({ selectedEbd, now, location });
+  $: content = buildMcpPanel({ selectedEbd, location });
 
   function toggle() {
-    if (!open) now = new Date();
     open = !open;
   }
 
