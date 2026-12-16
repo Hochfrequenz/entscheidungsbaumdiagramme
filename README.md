@@ -68,16 +68,12 @@ flowchart TD
     hf-apps-collection| H("ebd.hochfrequenz.app")
     M -.->|/mcp, rolling out| S
     M -.->|/mcp, rolling out| H
-    C -.->|legacy Azure Static Web App:
-    push to main| E("ebd.stage.hochfrequenz.de")
 ```
 
 > The app runs as a container on the self-hosted
 > [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
-> `ebd-stage`); image updates are pull requests there. The old production hostname
-> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The Azure Static Web App workflows still
-> run until the migration off Azure is finished: PR previews, pushes to `main` to
-> `ebd.stage.hochfrequenz.de`, and releases to the old production Static Web App behind that redirect.
+> `ebd-stage`); image updates are pull requests there. The hostname
+> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`.
 
 ### 🔐 Auth0 authentication
 
