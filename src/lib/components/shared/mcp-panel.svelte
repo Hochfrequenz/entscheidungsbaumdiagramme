@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { beforeNavigate } from "$app/navigation";
   import { base } from "$app/paths";
@@ -46,8 +46,9 @@
     open = false;
   });
 
+  // On the window, not the root: after a click on plain text in the panel the focus is on body.
   function onKeydown(e: KeyboardEvent) {
-    if (open && e.key === "Escape") {
+    if (open && e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
       closeToButton();
     }
@@ -72,17 +73,20 @@
     if (target && root.contains(target)) return;
     open = false;
     if (target?.closest(FOCUSABLE)) return;
-    tick().then(() => button?.focus());
+    // After the press: the mousedown that follows moves the focus to body. preventDefault would
+    // stop that, but also cancel mousedown for the content, e.g. dragging a diagram.
+    setTimeout(() => {
+      if (document.activeElement === document.body) button?.focus();
+    });
   }
 </script>
 
-<svelte:window on:pointerdown={onPointerdown} />
+<svelte:window on:pointerdown={onPointerdown} on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={root}
   class="relative shrink-0 self-center"
-  on:keydown={onKeydown}
   on:focusout={onFocusout}
 >
   <button
