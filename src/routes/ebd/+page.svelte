@@ -352,7 +352,7 @@
           .pruefidentifikatoren ?? [])
       : [];
 
-  // the row shows when a diagram is shown (not while a lookup message replaces it)
+  // "Prozesse" shows for a selected EBD that is not in an error state and not replaced by a lookup message; it also shows while the SVG is still loading
   $: showProzesse =
     !!selectedEbd &&
     !error &&
