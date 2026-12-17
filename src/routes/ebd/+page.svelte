@@ -17,6 +17,13 @@
   import { isMissingEbd } from "$lib/data/missing-ebds";
   import type { ResultGroup } from "$lib/ebd-way";
   import { ahbUrl } from "$lib/links";
+  import {
+    chipText,
+    filterByPruefi,
+    isLookupActive,
+    lookupMessage,
+    parsePruefi,
+  } from "$lib/pruefi-lookup";
   import type { EbdNameExtended } from "$lib/types/metadata";
   import { extractSectionHeading } from "$lib/types/metadata";
 
@@ -28,6 +35,8 @@
   let selectedEbd: string = data.initialState.ebd;
   let selectedRoles: string[] = data.initialState.roles || [];
   let selectedChapters: string[] = data.initialState.chapters || [];
+  // `?pruefi=` exact lookup: trimmed value of the parameter, null while there is none
+  let pruefiParam: string | null = null;
   let ebdList: EbdNameExtended[] = filterEbds(
     selectedFormatVersion,
     selectedRoles,
@@ -47,11 +56,14 @@
     selectedResult = "";
   }
 
+  // pruefiParam is named here on purpose: this block only re-runs for the variables it names
   $: if (selectedFormatVersion) {
     ebdList = filterEbds(
       selectedFormatVersion,
       selectedRoles,
       selectedChapters,
+      undefined,
+      pruefiParam,
     );
   }
 
@@ -63,6 +75,9 @@
 
     if (selectedFormatVersion) {
       params.set("formatversion", selectedFormatVersion);
+    }
+    if (pruefiParam !== null) {
+      params.set("pruefi", pruefiParam);
     }
     if (selectedRoles.length > 0) {
       params.set("rolle", selectedRoles.join(","));
@@ -105,6 +120,7 @@
 
     if (formatVersion) selectedFormatVersion = formatVersion;
     if (ebd) selectedEbd = ebd;
+    pruefiParam = searchParams.get("pruefi")?.trim() ?? null;
     if (rolesParam) {
       selectedRoles = rolesParam.split(",");
     }
@@ -120,11 +136,15 @@
       );
     }
 
+    applyLookupToSelection();
+
     if (selectedFormatVersion && selectedEbd) {
       await loadSvg();
     }
 
     isInitialLoad = false;
+    // updateURL() returned early until now: write the state the page shows (e.g. the single hit)
+    if (pruefiParam !== null) updateURL();
   });
 
   async function loadSvg() {
@@ -166,6 +186,8 @@
     selectedEbd = "";
     svgContent = "";
     selectedResult = "";
+    // a new Formatversion removes the lookup
+    pruefiParam = null;
     ebdList = version ? filterEbds(version, [], []) : [];
     updateURL();
   }
@@ -182,6 +204,7 @@
     ebdList = selectedFormatVersion
       ? filterEbds(selectedFormatVersion, roles, selectedChapters)
       : [];
+    applyLookupToSelection();
     updateURL();
   }
 
@@ -190,6 +213,7 @@
     ebdList = selectedFormatVersion
       ? filterEbds(selectedFormatVersion, selectedRoles, chapters)
       : [];
+    applyLookupToSelection();
     updateURL();
   }
 
@@ -216,7 +240,42 @@
         }
       }
     }
+    applyLookupToSelection();
     updateURL();
+  }
+
+  function handlePruefiRemove() {
+    pruefiParam = null;
+    ebdList = filterEbds(
+      selectedFormatVersion,
+      selectedRoles,
+      selectedChapters,
+    );
+    updateURL();
+  }
+
+  // While the lookup is active: an EBD that is no hit is dropped (the lookup wins), and a single
+  // hit is selected. A selected EBD that is a hit stays. Hits are the lookup alone, before role,
+  // chapter and section.
+  function applyLookupToSelection() {
+    // computed here, not read from the reactive `lookup`: onMount sets pruefiParam just before
+    const current = parsePruefi(pruefiParam);
+    if (!isLookupActive(current)) return;
+    const lookupHits = filterByPruefi(
+      data.ebds[selectedFormatVersion] || [],
+      current,
+    );
+    if (selectedEbd && !lookupHits.some((e) => e.ebd_code === selectedEbd)) {
+      selectedEbd = "";
+      svgContent = "";
+      error = false;
+      selectedResult = "";
+    }
+    if (!selectedEbd && ebdList.length === 1) {
+      selectedEbd = ebdList[0].ebd_code;
+      selectedResult = "";
+      void loadSvg();
+    }
   }
 
   function filterEbds(
@@ -224,9 +283,14 @@
     roles: string[],
     chapters: string[],
     section?: string,
+    pruefi: string | null = pruefiParam,
   ): EbdNameExtended[] {
     const formatVersionMetadata = data.metadata[formatVersion] || {};
-    const allEbds = data.ebds[formatVersion] || [];
+    // the lookup applies in every call, also without role, chapter or section
+    const allEbds = filterByPruefi(
+      data.ebds[formatVersion] || [],
+      parsePruefi(pruefi),
+    );
 
     if (!roles.length && !chapters.length && !section) return allEbds;
 
@@ -250,6 +314,15 @@
       return matchesRole && matchesChapter && matchesSection;
     });
   }
+
+  $: lookup = parsePruefi(pruefiParam);
+  $: formatVersionEbds = data.ebds[selectedFormatVersion] || [];
+  $: message = lookupMessage(lookup, selectedFormatVersion, formatVersionEbds);
+  // no count while there is no hit, no mapping or the value is invalid
+  $: chipCount =
+    lookup.state === "valid" && selectedFormatVersion && !message
+      ? ebdList.length
+      : null;
 
   // may be undefined, null or [] (absent for e.g. FV2504)
   $: pruefidentifikatoren =
@@ -318,6 +391,24 @@
   {/if}
 
   <div class="flex-1 flex flex-col bg-secondary p-4">
+    {#if isLookupActive(lookup)}
+      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+        <span
+          class="inline-flex items-center gap-1 bg-white text-gray-800 text-sm pl-3 pr-1 py-0.5 rounded-full ring-1 ring-black/10"
+          data-testid="pruefi-chip"
+        >
+          {chipText(lookup, chipCount)}
+          <button
+            type="button"
+            aria-label="Filter Prüfidentifikator entfernen"
+            class="w-6 h-6 rounded-full text-gray-600 hover:bg-gray-100 transition-all duration-300 ease-in-out"
+            on:click={handlePruefiRemove}
+          >
+            ×
+          </button>
+        </span>
+      </div>
+    {/if}
     {#if pruefidentifikatoren.length > 0}
       <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
         <span class="text-sm text-gray-700">
@@ -339,7 +430,9 @@
       </div>
     {/if}
     <div class="flex-1 min-h-0">
-      {#if error}
+      {#if message}
+        <p class="text-gray-800" data-testid="pruefi-message">{message}</p>
+      {:else if error}
         <ErrorPage
           ebdCode={selectedEbd}
           formatVersion={selectedFormatVersion}
