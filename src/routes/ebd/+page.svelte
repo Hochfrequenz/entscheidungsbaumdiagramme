@@ -16,7 +16,7 @@
   } from "$lib/components";
   import { isMissingEbd } from "$lib/data/missing-ebds";
   import type { ResultGroup } from "$lib/ebd-way";
-  import { ahbUrl } from "$lib/links";
+  import { ahbUrl, hasProzesseData, prozesseUrl } from "$lib/links";
   import {
     chipText,
     filterByPruefi,
@@ -352,6 +352,14 @@
           .pruefidentifikatoren ?? [])
       : [];
 
+  // the row shows when a diagram is shown (not while a lookup message replaces it)
+  $: showProzesse =
+    !!selectedEbd &&
+    !error &&
+    !message &&
+    !isMissingEbd(selectedFormatVersion, selectedEbd) &&
+    hasProzesseData(selectedFormatVersion);
+
   let isFilterPanelOpen = false;
 
   function handlePanelToggle(event: CustomEvent<{ isOpen: boolean }>) {
@@ -430,24 +438,38 @@
         </span>
       </div>
     {/if}
-    {#if pruefidentifikatoren.length > 0}
+    {#if pruefidentifikatoren.length > 0 || showProzesse}
       <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
-        <span class="text-sm text-gray-700">
-          Prüfidentifikatoren (AHB-Tabellen):
-        </span>
-        <div class="flex flex-wrap gap-2">
-          {#each pruefidentifikatoren as entry}
-            <a
-              href={ahbUrl(entry.format_version, entry.pruefidentifikator)}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="AHB {entry.pruefidentifikator} in AHB-Tabellen öffnen"
-              class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
-            >
-              {entry.pruefidentifikator}
-            </a>
-          {/each}
-        </div>
+        {#if pruefidentifikatoren.length > 0}
+          <span class="text-sm text-gray-700">
+            Prüfidentifikatoren (AHB-Tabellen):
+          </span>
+          <div class="flex flex-wrap gap-2">
+            {#each pruefidentifikatoren as entry}
+              <a
+                href={ahbUrl(entry.format_version, entry.pruefidentifikator)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="AHB {entry.pruefidentifikator} in AHB-Tabellen öffnen"
+                class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+              >
+                {entry.pruefidentifikator}
+              </a>
+            {/each}
+          </div>
+        {/if}
+        {#if showProzesse}
+          <a
+            href={prozesseUrl(selectedFormatVersion, selectedEbd)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Prozesse mit diesem EBD in MaKo-Prozesse anzeigen"
+            data-testid="prozesse-link"
+            class="ml-auto bg-mako_primary text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+          >
+            Prozesse
+          </a>
+        {/if}
       </div>
     {/if}
     <div class="flex-1 min-h-0">
