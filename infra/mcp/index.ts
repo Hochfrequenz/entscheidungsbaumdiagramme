@@ -6,8 +6,8 @@
 // (infra/mcp). The flag mcpEntra defaults to false, so a `pulumi up` without it creates and
 // changes nothing; it needs the azuread provider authenticated.
 // The outputs are named after the env vars of mcp/src/ebd_mcp/settings.py they feed.
-import * as pulumi from "@pulumi/pulumi";
 import * as azuread from "@pulumi/azuread";
+import * as pulumi from "@pulumi/pulumi";
 
 const cfg = new pulumi.Config();
 const stack = pulumi.getStack();
@@ -17,7 +17,8 @@ if (stack !== "staging" && stack !== "prod") {
 }
 
 // the MCP server shares the app's host; Traefik routes /mcp to it (hf-apps-collection, stacks/ebd*)
-const mcpHost = stack === "prod" ? "ebd.hochfrequenz.app" : "ebd-stage.hochfrequenz.app";
+const mcpHost =
+  stack === "prod" ? "ebd.hochfrequenz.app" : "ebd-stage.hochfrequenz.app";
 const mcpResource = `https://${mcpHost}/mcp`;
 
 let mcpEntraTenantId: pulumi.Output<string> | undefined;
@@ -39,9 +40,11 @@ if (cfg.getBoolean("mcpEntra")) {
           type: "User",
           enabled: true,
           adminConsentDisplayName: "Access EBD MCP",
-          adminConsentDescription: "Allow the app to access the EBD MCP tools as the signed-in user.",
+          adminConsentDescription:
+            "Allow the app to access the EBD MCP tools as the signed-in user.",
           userConsentDisplayName: "Access EBD MCP",
-          userConsentDescription: "Allow the app to access the EBD MCP tools on your behalf.",
+          userConsentDescription:
+            "Allow the app to access the EBD MCP tools on your behalf.",
         },
       ],
     },

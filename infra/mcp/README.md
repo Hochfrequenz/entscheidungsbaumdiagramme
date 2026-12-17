@@ -13,8 +13,8 @@ Auth0 dashboard, one per environment (hf-apps-collection#31).
 One flag per stack, `"false"` in the committed `Pulumi.<stack>.yaml`, so a `pulumi up` without it creates
 and changes nothing:
 
-| Flag | Creates | Needs |
-|---|---|---|
+| Flag       | Creates                                                                                                                                                         | Needs                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `mcpEntra` | `azuread.Application` `ebd-mcp-<stack>` (single tenant, v2 access tokens, scope `access_as_user`, identifier URI `api://<clientId>`) and its `ServicePrincipal` | the `azuread` provider authenticated with Directory-write rights (`az login` as an Entra admin) |
 
 No user assignment is required on the enterprise application: the tools only read public BDEW data, and
@@ -35,11 +35,11 @@ pulumi stack output --json
 
 Present only when `mcpEntra` is on, named after the env vars of `mcp/src/ebd_mcp/settings.py`:
 
-| Output | Goes to |
-|---|---|
-| `MCP_ENTRA_TENANT_ID` | `MCP_ENTRA_TENANT_ID` |
-| `MCP_ENTRA_AUDIENCE` (the app's client-id GUID, the `aud` of v2 tokens) | `MCP_ENTRA_AUDIENCE` |
-| `MCP_RESOURCE` | `MCP_RESOURCE` (already set) |
+| Output                                                                  | Goes to                      |
+| ----------------------------------------------------------------------- | ---------------------------- |
+| `MCP_ENTRA_TENANT_ID`                                                   | `MCP_ENTRA_TENANT_ID`        |
+| `MCP_ENTRA_AUDIENCE` (the app's client-id GUID, the `aud` of v2 tokens) | `MCP_ENTRA_AUDIENCE`         |
+| `MCP_RESOURCE`                                                          | `MCP_RESOURCE` (already set) |
 
 Write them into the `environment` of the MCP service in the app's stack in hf-apps-collection
 (`stacks/ebd-stage/compose.yaml`, service `ebd-stage-mcp`; `stacks/ebd/compose.yaml` for prod).
