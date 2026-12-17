@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=20.19 <21"
+    "node": "^22.12"
   },
   "scripts": {
     "start": "vite dev --open",

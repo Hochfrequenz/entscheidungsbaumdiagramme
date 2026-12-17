@@ -1,8 +1,8 @@
 # Two-stage build: node produces the static bundle, nginx serves it.
 # See hf-apps-collection ADR-0009.
 
-# Node 20 matches what this repo's CI builds with (.github/workflows/building.yml).
-FROM node:20-alpine AS build
+# Node 22 matches what this repo's CI builds with (.github/workflows/building.yml).
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
