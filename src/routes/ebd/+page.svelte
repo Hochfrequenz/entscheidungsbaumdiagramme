@@ -16,6 +16,7 @@
   } from "$lib/components";
   import { isMissingEbd } from "$lib/data/missing-ebds";
   import type { ResultGroup } from "$lib/ebd-way";
+  import { ahbUrl } from "$lib/links";
   import type { EbdNameExtended } from "$lib/types/metadata";
   import { extractSectionHeading } from "$lib/types/metadata";
 
@@ -250,6 +251,13 @@
     });
   }
 
+  // may be undefined, null or [] (absent for e.g. FV2504)
+  $: pruefidentifikatoren =
+    !error && selectedEbd
+      ? (data.metadata[selectedFormatVersion]?.[selectedEbd]?.metadata
+          .pruefidentifikatoren ?? [])
+      : [];
+
   let isFilterPanelOpen = false;
 
   function handlePanelToggle(event: CustomEvent<{ isOpen: boolean }>) {
@@ -309,16 +317,41 @@
     <div class="w-full py-12 bg-secondary relative z-10"></div>
   {/if}
 
-  <div class="flex-1 bg-secondary p-4">
-    {#if error}
-      <ErrorPage ebdCode={selectedEbd} formatVersion={selectedFormatVersion} />
-    {:else}
-      <SvgContainer
-        {svgContent}
-        {isLoading}
-        bind:groups={resultGroups}
-        bind:selectedGroup={selectedResult}
-      />
+  <div class="flex-1 flex flex-col bg-secondary p-4">
+    {#if pruefidentifikatoren.length > 0}
+      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+        <span class="text-sm text-gray-700">
+          Prüfidentifikatoren (AHB-Tabellen):
+        </span>
+        <div class="flex flex-wrap gap-2">
+          {#each pruefidentifikatoren as entry}
+            <a
+              href={ahbUrl(entry.format_version, entry.pruefidentifikator)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="AHB {entry.pruefidentifikator} in AHB-Tabellen öffnen"
+              class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+            >
+              {entry.pruefidentifikator}
+            </a>
+          {/each}
+        </div>
+      </div>
     {/if}
+    <div class="flex-1 min-h-0">
+      {#if error}
+        <ErrorPage
+          ebdCode={selectedEbd}
+          formatVersion={selectedFormatVersion}
+        />
+      {:else}
+        <SvgContainer
+          {svgContent}
+          {isLoading}
+          bind:groups={resultGroups}
+          bind:selectedGroup={selectedResult}
+        />
+      {/if}
+    </div>
   </div>
 </div>
