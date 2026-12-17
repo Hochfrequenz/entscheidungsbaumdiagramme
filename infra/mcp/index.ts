@@ -57,7 +57,8 @@ if (cfg.getBoolean("mcpEntra")) {
   });
   // No user assignment required: the tools only read public BDEW data, and the single-tenant
   // app already limits tokens to accounts of the Hochfrequenz tenant. (Assigning groups would
-  // need Entra ID P1, which the tenant does not have.)
+  // need Entra ID P1, which the tenant does not have.) As the server checks neither `scp` nor
+  // `roles`, app-only tokens of any service principal in the tenant are accepted as well.
   new azuread.ServicePrincipal(`ebd-mcp-${stack}-sp`, {
     clientId: mcpApp.clientId,
     appRoleAssignmentRequired: false,
