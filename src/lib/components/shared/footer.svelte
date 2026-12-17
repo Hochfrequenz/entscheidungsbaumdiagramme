@@ -41,40 +41,48 @@
             href="/version.json"
             class="mx-1 cursor-pointer"
             title="commit {versionInfo.commit_hash} built on {versionInfo.build_date}"
-            >{versionInfo.build_branch_or_tag}
+          >
+            {versionInfo.build_branch_or_tag}
           </a>
         {/if}
         <span class="mx-1"> - made with </span>
         <IconHeart />
         <span class="mx-1"> by </span>
-        <a class="font-bold mr-2" href="https://hochfrequenz.de">Hochfrequenz</a
-        >
+        <a class="font-bold mr-2" href="https://hochfrequenz.de">
+          Hochfrequenz
+        </a>
         <span class="ml-2">| powered by</span>
         <a
           class="font-mono mx-1"
           href="https://github.com/hochfrequenz/ebdamame"
-          ><code>ebdamame</code></a
         >
+          <code>ebdamame</code>
+        </a>
         <span> &amp; </span>
         <a
           class="font-mono ml-1 mr-2"
           href="https://github.com/hochfrequenz/rebdhuhn"
-          ><code>rebdhuhn</code></a
         >
+          <code>rebdhuhn</code>
+        </a>
         <span> | </span>
         <a class="mx-2" href="{base}/mcp-info/">MCP</a>
         <span> | </span>
         <a
           class="mx-2"
           target="_blank"
-          href="https://www.hochfrequenz.de/datenschutz/">Datenschutz</a
+          href="https://www.hochfrequenz.de/datenschutz/"
         >
+          Datenschutz
+        </a>
         <span> | </span>
         <a
           class="mx-2"
           target="_blank"
-          href="https://www.hochfrequenz.de/impressum/">Impressum</a
+          href="https://www.hochfrequenz.de/impressum/"
         >
+          Impressum
+        </a>
       </p>
     </div>
 

@@ -4,6 +4,11 @@ import path from "path";
 
 export default defineConfig({
   plugins: [sveltekit()],
+  build: {
+    // vite 8 minifies CSS with Lightning CSS and would emit range media queries
+    // (`@media (width>=…)`), which Safari/iOS < 16.4 ignore. Keep the vite 7 CSS baseline.
+    cssTarget: ["chrome107", "edge107", "firefox104", "safari16"],
+  },
   resolve: {
     alias: {
       $server: path.resolve("./src/server"),

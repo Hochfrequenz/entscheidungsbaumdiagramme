@@ -439,15 +439,15 @@
             <span>– vom Start aus nicht erreichbar</span>
           {/if}
           {#if selection.nodes.length > 1}
-            <span class="text-gray-600"
-              >{selection.nodes.length} Kästen mit {selection.label}</span
-            >
+            <span class="text-gray-600">
+              {selection.nodes.length} Kästen mit {selection.label}
+            </span>
           {/if}
           {#if showWildcardHint}
-            <span class="text-gray-600"
-              >Dieses EBD hat ein Ergebnis A** – dein Code kann auch von dort
-              stammen</span
-            >
+            <span class="text-gray-600">
+              Dieses EBD hat ein Ergebnis A** – dein Code kann auch von dort
+              stammen
+            </span>
           {/if}
           <button
             type="button"

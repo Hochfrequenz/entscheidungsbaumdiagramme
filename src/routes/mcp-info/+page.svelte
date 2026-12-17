@@ -176,9 +176,9 @@
         <div
           class="mt-2 flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
         >
-          <code class="flex-1 min-w-0 font-mono text-sm break-all"
-            >{mcpUrl}</code
-          >
+          <code class="flex-1 min-w-0 font-mono text-sm break-all">
+            {mcpUrl}
+          </code>
           <div class="flex-none"><CopyButton text={mcpUrl} /></div>
         </div>
       {:else if active === "claude-code"}
@@ -239,8 +239,10 @@
           class={linkClass}
           href={docs[active]}
           target="_blank"
-          rel="noopener noreferrer">Anleitung</a
+          rel="noopener noreferrer"
         >
+          Anleitung
+        </a>
       </p>
     </Tabs>
 
@@ -254,9 +256,9 @@
               <div
                 class="flex items-center gap-2 rounded-xl bg-white border border-primary px-3 py-1"
               >
-                <code class="flex-1 min-w-0 font-mono text-sm break-all"
-                  >{e.mcpUrl}</code
-                >
+                <code class="flex-1 min-w-0 font-mono text-sm break-all">
+                  {e.mcpUrl}
+                </code>
                 <div class="flex-none"><CopyButton text={e.mcpUrl} /></div>
               </div>
             </li>
@@ -299,8 +301,10 @@
             href={e.infoUrl}
             class="underline hover:no-underline"
             target="_blank"
-            rel="noopener noreferrer">{e.label}</a
+            rel="noopener noreferrer"
           >
+            {e.label}
+          </a>
         {/if}
       {/each}
     </p>

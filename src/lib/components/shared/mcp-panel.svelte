@@ -116,9 +116,9 @@
     class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]"
   >
     <div class="flex items-center gap-3">
-      <code class="min-w-0 flex-1 break-all font-mono text-xs"
-        >{content.url}</code
-      >
+      <code class="min-w-0 flex-1 break-all font-mono text-xs">
+        {content.url}
+      </code>
       <CopyButton text={content.url} />
     </div>
     <div class="flex items-center gap-3">
@@ -136,8 +136,10 @@
               href={e.infoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              class={linkClass}>{e.label}</a
+              class={linkClass}
             >
+              {e.label}
+            </a>
           {/if}
         {/each}
       </p>
@@ -145,8 +147,10 @@
         href="{base}/mcp-info/"
         target="_blank"
         rel="noopener noreferrer"
-        class="shrink-0 self-end font-medium {linkClass}">Einrichten →</a
+        class="shrink-0 self-end font-medium {linkClass}"
       >
+        Einrichten →
+      </a>
     </nav>
   </div>
 </div>

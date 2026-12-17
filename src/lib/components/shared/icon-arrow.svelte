@@ -16,6 +16,7 @@
   stroke-miterlimit="10"
   {id}
   class={orientation}
-  ><path d="M2 10.86L10.31 2" />
-  <path d="M18.7 10.82L10.31 2.03" /></svg
 >
+  <path d="M2 10.86L10.31 2" />
+  <path d="M18.7 10.82L10.31 2.03" />
+</svg>
