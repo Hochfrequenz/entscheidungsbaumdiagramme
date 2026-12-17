@@ -218,9 +218,11 @@
           in Gemini CLI mit
           <code class="font-mono">/mcp auth {OWN_SLUG}</code> anmelden. Der
           Login muss innerhalb von 5 Minuten abgeschlossen sein. Zeigt Gemini
-          CLI den Server als „Disabled“, zuerst dem Ordner vertrauen (<code
-            class="font-mono">/permissions</code
-          >).
+          CLI den Server als „Disabled“, kann das daran liegen, dass der
+          aktuelle Ordner nicht als vertrauenswürdig gilt: Gemini CLI dann in
+          einem vertrauenswürdigen Ordner starten. Mit
+          <code class="font-mono">/permissions</code> nur Ordner freigeben, deren
+          Inhalt und Konfiguration bekannt sind.
         </p>
       {:else}
         <p class="text-sm mb-1 opacity-70">
