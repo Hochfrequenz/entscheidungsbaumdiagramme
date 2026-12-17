@@ -47,10 +47,10 @@
         hdrwords:px-5
         ring-1
         ring-black/5"
-      aria-label="Ausloggen"
-      title="Ausloggen"
+      aria-label="Abmelden"
+      title="Abmelden"
     >
-      <span class="hidden hdrwords:inline">Ausloggen</span>
+      <span class="hidden hdrwords:inline">Abmelden</span>
       <IconLogout />
     </button>
   {/if}
