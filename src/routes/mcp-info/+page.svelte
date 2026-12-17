@@ -2,7 +2,13 @@
   import { browser } from "$app/environment";
   import { base } from "$app/paths";
   import { CodeBlock, CopyButton, Tabs } from "$lib/components";
-  import { CURSOR_CLIENT_ID, MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
+  import {
+    CURSOR_CLIENT_ID,
+    GEMINI_CLIENT_ID,
+    GEMINI_REDIRECT_URI,
+    MCP_FAMILY,
+    OWN_SLUG,
+  } from "$lib/mcp-family";
   import { ownMcpUrl, PROD_MCP_URL } from "$lib/mcp-own-url";
   import { MCP_INFO_QUESTIONS } from "$lib/mcp-questions";
 
@@ -14,6 +20,7 @@
   // Add one only after verifying it.
   // Codex verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
   // Cursor: verified on 2026-12-16 with Cursor 3.35.4 against AHB-Tabellen, Hochfrequenz/hf-apps-collection#111.
+  // Gemini CLI: verified on 2026-12-17 with Gemini CLI 0.74.0 against AHB-Tabellen, Hochfrequenz/hf-apps-collection#110.
   const linkClass = "font-medium underline hover:no-underline";
   const docs: Record<string, string> = {
     claude:
@@ -23,6 +30,7 @@
     opencode: "https://opencode.ai/docs/mcp-servers/",
     codex: "https://developers.openai.com/codex/mcp",
     cursor: "https://cursor.com/docs/mcp",
+    gemini: "https://geminicli.com/docs/tools/mcp-server/",
   };
   const clientTabs = [
     { id: "claude", label: "Claude" },
@@ -31,6 +39,7 @@
     { id: "opencode", label: "opencode" },
     { id: "codex", label: "Codex" },
     { id: "cursor", label: "Cursor" },
+    { id: "gemini", label: "Gemini CLI" },
   ];
 
   const claudeCodeCommand = `claude mcp add --transport http ${OWN_SLUG} ${mcpUrl}`;
@@ -55,6 +64,33 @@
     {
       mcpServers: Object.fromEntries(
         MCP_FAMILY.map((e) => [e.slug, { url: e.mcpUrl, auth: cursorAuth }]),
+      ),
+    },
+    null,
+    2,
+  );
+  // Gemini CLI, like Cursor, always gets the production URLs (also on stage and preview).
+  const geminiOauth = {
+    enabled: true,
+    clientId: GEMINI_CLIENT_ID,
+    redirectUri: GEMINI_REDIRECT_URI,
+  };
+  const ownGemini = JSON.stringify(
+    {
+      mcpServers: {
+        [OWN_SLUG]: { httpUrl: PROD_MCP_URL, oauth: geminiOauth },
+      },
+    },
+    null,
+    2,
+  );
+  const familyGemini = JSON.stringify(
+    {
+      mcpServers: Object.fromEntries(
+        MCP_FAMILY.map((e) => [
+          e.slug,
+          { httpUrl: e.mcpUrl, oauth: geminiOauth },
+        ]),
       ),
     },
     null,
@@ -172,6 +208,20 @@
           trotzdem, dass die Anmeldung fehlt, dort noch einmal anmelden. Die
           Konfiguration verbindet Cursor mit dem Produktivserver.
         </p>
+      {:else if active === "gemini"}
+        <p class="text-sm mb-1 opacity-70">
+          In <code class="font-mono">~/.gemini/settings.json</code> eintragen:
+        </p>
+        <CodeBlock text={ownGemini} />
+        <p class="text-sm mt-1 opacity-70">
+          Die Konfiguration verbindet Gemini CLI mit dem Produktivserver. Danach
+          in Gemini CLI mit
+          <code class="font-mono">/mcp auth {OWN_SLUG}</code> anmelden. Der
+          Login muss innerhalb von 5 Minuten abgeschlossen sein. Zeigt Gemini
+          CLI den Server als „Disabled“, zuerst dem Ordner vertrauen (<code
+            class="font-mono">/permissions</code
+          >).
+        </p>
       {:else}
         <p class="text-sm mb-1 opacity-70">
           In deine <code class="font-mono">opencode.json</code> eintragen
@@ -224,6 +274,11 @@
           <code class="font-mono">~/.cursor/mcp.json</code> für die fünf Produktivserver.
         </p>
         <CodeBlock text={familyCursor} />
+      {:else if active === "gemini"}
+        <p class="text-sm mb-1 opacity-70">
+          <code class="font-mono">~/.gemini/settings.json</code> für die fünf Produktivserver.
+        </p>
+        <CodeBlock text={familyGemini} />
       {:else}
         <p class="text-sm mb-1 opacity-70">
           <code class="font-mono">opencode.json</code>

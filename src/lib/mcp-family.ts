@@ -29,6 +29,11 @@ function entry(
 // Public client id of the Auth0 application "Cursor", ADR-0030 in hf-apps-collection.
 export const CURSOR_CLIENT_ID = "tpc_4u7VWpmW1MvEzjj9TcddvJ";
 
+// Public client id of the Auth0 application "Gemini CLI", ADR-0030 in hf-apps-collection.
+export const GEMINI_CLIENT_ID = "tpc_nghn67UJpqKMKyipVULuX3";
+// Callback registered for the application "Gemini CLI"; Gemini CLI honours it as `redirectUri`.
+export const GEMINI_REDIRECT_URI = "http://localhost:7777/oauth/callback";
+
 export const OWN_SLUG = "ebd";
 
 export const MCP_FAMILY: McpFamilyEntry[] = [
