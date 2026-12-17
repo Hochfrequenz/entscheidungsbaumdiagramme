@@ -37,6 +37,8 @@
   let selectedChapters: string[] = data.initialState.chapters || [];
   // `?pruefi=` exact lookup: trimmed value of the parameter, null while there is none
   let pruefiParam: string | null = null;
+  // heading of the active section filter (the filter panel keeps no state the page can read)
+  let selectedSection = "";
   let ebdList: EbdNameExtended[] = filterEbds(
     selectedFormatVersion,
     selectedRoles,
@@ -56,14 +58,25 @@
     selectedResult = "";
   }
 
-  // pruefiParam is named here on purpose: this block only re-runs for the variables it names
   $: if (selectedFormatVersion) {
     ebdList = filterEbds(
       selectedFormatVersion,
       selectedRoles,
       selectedChapters,
-      undefined,
-      pruefiParam,
+    );
+  }
+
+  // Rebuild the list when the lookup changes. Only pruefiParam is named here on purpose: this
+  // block only re-runs for the variables it names, and it must not re-run (and re-apply the
+  // section) for role or chapter changes.
+  $: if (pruefiParam !== undefined) rebuildForLookup();
+  function rebuildForLookup() {
+    if (!selectedFormatVersion) return;
+    ebdList = filterEbds(
+      selectedFormatVersion,
+      selectedRoles,
+      selectedChapters,
+      selectedSection || undefined,
     );
   }
 
@@ -190,8 +203,9 @@
     selectedEbd = "";
     svgContent = "";
     selectedResult = "";
-    // a new Formatversion removes the lookup
+    // a new Formatversion removes the lookup; the section input resets itself, so does the state
     pruefiParam = null;
+    selectedSection = "";
     ebdList = version ? filterEbds(version, [], []) : [];
     updateURL();
   }
@@ -224,6 +238,7 @@
   function handleSectionSelect(ebdCode: string) {
     if (!ebdCode) {
       // reset list of selectable EBD options of ebd-input as soon as filter is cleared
+      selectedSection = "";
       ebdList = filterEbds(
         selectedFormatVersion,
         selectedRoles,
@@ -235,6 +250,7 @@
       if (section) {
         const sectionHeading = extractSectionHeading(section);
         if (sectionHeading) {
+          selectedSection = sectionHeading;
           ebdList = filterEbds(
             selectedFormatVersion,
             selectedRoles,
@@ -254,6 +270,7 @@
       selectedFormatVersion,
       selectedRoles,
       selectedChapters,
+      selectedSection || undefined,
     );
     updateURL();
   }
