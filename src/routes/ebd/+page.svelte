@@ -120,6 +120,9 @@
 
     if (formatVersion) selectedFormatVersion = formatVersion;
     if (ebd) selectedEbd = ebd;
+    // Order matters: without `formatversion` in the URL, FormatVersionSelect's onMount (child, runs
+    // first) calls handleFormatVersionSelect, which resets pruefiParam. Setting it here, after
+    // that, keeps the lookup.
     pruefiParam = searchParams.get("pruefi")?.trim() ?? null;
     if (rolesParam) {
       selectedRoles = rolesParam.split(",");
@@ -136,7 +139,8 @@
       );
     }
 
-    applyLookupToSelection();
+    // single hit: only here, on a deep link; a filter change never selects by itself
+    applyLookupToSelection(true);
 
     if (selectedFormatVersion && selectedEbd) {
       await loadSvg();
@@ -254,10 +258,11 @@
     updateURL();
   }
 
-  // While the lookup is active: an EBD that is no hit is dropped (the lookup wins), and a single
-  // hit is selected. A selected EBD that is a hit stays. Hits are the lookup alone, before role,
-  // chapter and section.
-  function applyLookupToSelection() {
+  // While the lookup is active: an EBD that is no hit is dropped (the lookup wins). A selected EBD
+  // that is a hit stays. Hits are the lookup alone, before role, chapter and section.
+  // With selectSingleHit (onMount only, the deep link) a single hit of the list is selected too;
+  // the caller loads the SVG.
+  function applyLookupToSelection(selectSingleHit = false) {
     // computed here, not read from the reactive `lookup`: onMount sets pruefiParam just before
     const current = parsePruefi(pruefiParam);
     if (!isLookupActive(current)) return;
@@ -271,10 +276,9 @@
       error = false;
       selectedResult = "";
     }
-    if (!selectedEbd && ebdList.length === 1) {
+    if (selectSingleHit && !selectedEbd && ebdList.length === 1) {
       selectedEbd = ebdList[0].ebd_code;
       selectedResult = "";
-      void loadSvg();
     }
   }
 
