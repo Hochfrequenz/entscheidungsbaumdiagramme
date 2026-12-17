@@ -62,6 +62,8 @@
           ><code>rebdhuhn</code></a
         >
         <span> | </span>
+        <a class="mx-2" href="{base}/mcp-info/">MCP</a>
+        <span> | </span>
         <a
           class="mx-2"
           target="_blank"
@@ -73,8 +75,6 @@
           target="_blank"
           href="https://www.hochfrequenz.de/impressum/">Impressum</a
         >
-        <span> | </span>
-        <a class="mx-2" href="{base}/mcp-info/">MCP</a>
       </p>
     </div>
 

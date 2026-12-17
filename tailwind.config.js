@@ -6,7 +6,7 @@ export default {
       screens: {
         // Width from which the header has room for the word "MCP" (measured in Chromium with Roboto loaded).
         mcpword: "1880px",
-        // Width from which Export SVG, Export PUML and Ausloggen show their words.
+        // Width from which Export SVG, Export PUML and Abmelden show their words.
         hdrwords: "1680px",
       },
       colors: {
