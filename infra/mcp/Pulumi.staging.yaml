@@ -1,0 +1,4 @@
+# Staging stack config of the MCP identity (README.md). `pulumi config set` writes here, so
+# commit the flag and every non-secret value.
+config:
+  ebd-mcp:mcpEntra: "true"

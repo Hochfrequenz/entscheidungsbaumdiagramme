@@ -1,0 +1,36 @@
+name: "Infra"
+
+# The Pulumi project in infra/mcp (Entra app registration of the MCP server) is never deployed
+# by CI -- that needs Entra credentials and a Pulumi backend -- but it is type-checked, so a
+# broken program surfaces on the PR and not at `pulumi up`. Same job as mako_prozesse's
+# "Infra typecheck".
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  infra:
+    name: Infra typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: infra/mcp/package-lock.json
+
+      - name: Install infra/mcp deps
+        run: npm ci
+        working-directory: infra/mcp
+
+      - name: Type-check infra/mcp
+        run: npm run typecheck
+        working-directory: infra/mcp
