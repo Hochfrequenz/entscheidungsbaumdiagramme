@@ -4,8 +4,8 @@ import { join } from "path";
 import {
   FV2504_MISSING_EBD,
   FV2504_MISSING_EBD_CODES,
-} from "$lib/data/missing-ebds";
-import type { EbdNameExtended, MetaData } from "$lib/types/metadata";
+} from "#lib/data/missing-ebds.ts";
+import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
 
 import { EXCLUDED_FORMAT_VERSIONS } from "./excluded-format-versions";
 

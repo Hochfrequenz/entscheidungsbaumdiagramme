@@ -2,8 +2,6 @@
   import { getCurrentEdifactFormatVersion } from "@hochfrequenz/efoli";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
   import {
     AuthButton,
     ErrorPage,
@@ -13,19 +11,22 @@
     McpPanel,
     ResultSelect,
     SvgContainer,
-  } from "$lib/components";
-  import { isMissingEbd } from "$lib/data/missing-ebds";
-  import type { ResultGroup } from "$lib/ebd-way";
-  import { ahbUrl, hasProzesseData, prozesseUrl } from "$lib/links";
+  } from "#lib/components/index.ts";
+  import { isMissingEbd } from "#lib/data/missing-ebds.ts";
+  import type { ResultGroup } from "#lib/ebd-way.ts";
+  import { ahbUrl, hasProzesseData, prozesseUrl } from "#lib/links.ts";
   import {
     chipText,
     filterByPruefi,
     isLookupActive,
     lookupMessage,
     parsePruefi,
-  } from "$lib/pruefi-lookup";
-  import type { EbdNameExtended } from "$lib/types/metadata";
-  import { extractSectionHeading } from "$lib/types/metadata";
+  } from "#lib/pruefi-lookup.ts";
+  import type { EbdNameExtended } from "#lib/types/metadata.ts";
+  import { extractSectionHeading } from "#lib/types/metadata.ts";
+  import { goto } from "$app/navigation";
+  import { asset, resolve } from "$app/paths";
+  import type { AssetPath } from "$app/types";
 
   import type { PageData } from "./$types";
 
@@ -102,8 +103,8 @@
       params.set("ebd", selectedEbd);
     }
 
-    const url = `${base}/ebd/?${params.toString()}`;
-    goto(url, { replaceState: true, keepFocus: true });
+    const url = resolve(`ebd/?${params.toString()}`);
+    goto(url, { replace: true, reset: false });
   }
 
   onMount(async () => {
@@ -120,9 +121,9 @@
       if (formatVersion) {
         const resolved = new URLSearchParams(searchParams);
         resolved.set("formatversion", formatVersion);
-        await goto(`${base}/ebd/?${resolved.toString()}`, {
-          replaceState: true,
-          keepFocus: true,
+        await goto(resolve(`ebd/?${resolved.toString()}`), {
+          replace: true,
+          reset: false,
         });
       }
     }
@@ -179,7 +180,9 @@
 
     isLoading = true;
     error = false;
-    const ebdPath = `${base}/ebd/${selectedFormatVersion}/${selectedEbd}.svg`;
+    const ebdPath = asset(
+      `ebd/${selectedFormatVersion}/${selectedEbd}.svg` as AssetPath,
+    );
 
     try {
       const response = await fetch(ebdPath);

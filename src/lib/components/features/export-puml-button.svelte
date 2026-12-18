@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { base } from "$app/paths";
-  import { IconDownload } from "$lib/components";
-  import { isMissingEbd } from "$lib/data/missing-ebds";
-  import { HEADER_BUTTON } from "$lib/header-button";
+  import { IconDownload } from "#lib/components/index.ts";
+  import { isMissingEbd } from "#lib/data/missing-ebds.ts";
+  import { HEADER_BUTTON } from "#lib/header-button.ts";
+  import { asset } from "$app/paths";
+  import type { AssetPath } from "$app/types";
 
   export let currentFormatVersion: string = "";
   export let currentEbd: string = "";
@@ -38,7 +39,9 @@
       return;
     }
 
-    const pumlPath = `${base}/ebd/${currentFormatVersion}/${currentEbd}.puml`;
+    const pumlPath = asset(
+      `ebd/${currentFormatVersion}/${currentEbd}.puml` as AssetPath,
+    );
 
     try {
       const response = await fetch(pumlPath, { method: "HEAD" });
@@ -78,7 +81,9 @@
       return;
 
     isExportReady = false;
-    const pumlPath = `${base}/ebd/${currentFormatVersion}/${currentEbd}.puml`;
+    const pumlPath = asset(
+      `ebd/${currentFormatVersion}/${currentEbd}.puml` as AssetPath,
+    );
 
     try {
       const response = await fetch(pumlPath);

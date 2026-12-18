@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { CopyButton } from "#lib/components/index.ts";
+  import { HEADER_BUTTON } from "#lib/header-button.ts";
+  import { buildMcpPanel } from "#lib/mcp-panel.ts";
   import { beforeNavigate } from "$app/navigation";
-  import { base } from "$app/paths";
-  import { CopyButton } from "$lib/components";
-  import { HEADER_BUTTON } from "$lib/header-button";
-  import { buildMcpPanel } from "$lib/mcp-panel";
+  import { asset, resolve } from "$app/paths";
 
   export let selectedEbd = "";
 
@@ -100,7 +100,7 @@
     class="{HEADER_BUTTON} w-12 px-0 mcpword:w-auto mcpword:px-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
   >
     <img
-      src="{base}/companystylesheet/icons/ai.svg"
+      src={asset("companystylesheet/icons/ai.svg")}
       alt=""
       aria-hidden="true"
       width="18"
@@ -144,7 +144,7 @@
         {/each}
       </p>
       <a
-        href="{base}/mcp-info/"
+        href={resolve("mcp-info/")}
         target="_blank"
         rel="noopener noreferrer"
         class="shrink-0 self-end font-medium {linkClass}"

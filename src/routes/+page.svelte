@@ -1,15 +1,15 @@
 <script lang="ts">
   import "$src/app.scss";
 
+  import { IconLogin } from "#lib/components/index.ts";
   import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
-  import { IconLogin } from "$lib/components";
+  import { resolve } from "$app/paths";
   import auth from "$src/auth/authService";
   import { isAuthenticated } from "$src/store";
 
   async function checkAuthentication() {
     if ($isAuthenticated) {
-      goto(`${base}/ebd`);
+      goto(resolve("/ebd"));
     } else {
       await auth.loginWithRedirect();
     }

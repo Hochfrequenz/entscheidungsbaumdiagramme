@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { EbdNameExtended } from "$lib/types/metadata";
+  import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
   import IconArrow from "../shared/icon-arrow.svelte";
 

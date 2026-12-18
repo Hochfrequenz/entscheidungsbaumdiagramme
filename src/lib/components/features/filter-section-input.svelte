@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { MetaData } from "$lib/types/metadata";
-  import { extractSectionHeading } from "$lib/types/metadata";
+  import type { MetaData } from "#lib/types/metadata.ts";
+  import { extractSectionHeading } from "#lib/types/metadata.ts";
 
   export let metadata: Record<string, Record<string, MetaData>> = {};
   export let formatVersion: string = "";

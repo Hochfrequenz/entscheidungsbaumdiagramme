@@ -1,5 +1,5 @@
 // Exact lookup of the EBDs of a Prüfidentifikator (`?pruefi=`). Plain functions, no framework imports.
-import type { EbdNameExtended } from "$lib/types/metadata";
+import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
 // same rule in all apps: five digits, not starting with 0
 export const PRUEFI_PATTERN = /^[1-9]\d{4}$/;

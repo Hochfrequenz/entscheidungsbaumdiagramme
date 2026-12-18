@@ -1,5 +1,5 @@
 <script lang="ts">
-  import IconPlant from "$lib/components/shared/icon-plant.svelte";
+  import IconPlant from "#lib/components/shared/icon-plant.svelte";
 
   export let formatVersion: string; // e.g. 'FV2410'
   export let ebdCode: string; // e.g. 'E_0404'
