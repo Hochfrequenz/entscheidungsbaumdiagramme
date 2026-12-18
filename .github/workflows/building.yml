@@ -31,5 +31,8 @@ jobs:
       - name: Install modules
         run: npm ci
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build frontend
         run: npm run build

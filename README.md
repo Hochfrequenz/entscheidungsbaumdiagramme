@@ -133,6 +133,19 @@ production, and why `npm run dev` and Cloudflare Pages previews keep working unc
 > forces an empty client ID, so the runtime value cannot be exercised through a plain
 > `localhost:8080` — reach the container under a non-localhost hostname to test it.
 
+**Reichweitenmessung (Umami).** `APP_UMAMI_WEBSITE_ID` is the website id (a UUID) of the app in the
+self-hosted Umami (`https://analytics.hochfrequenz.app`). It is read at runtime only — there is no
+build-time fallback. Empty, unset (the default, also in `static/config.js`) or not a UUID (e.g. a
+placeholder like `changeme`) means the tracker script is not loaded at all. Set it in the stack in
+hf-apps-collection only after the data protection officer has approved the measurement. The hook in
+`src/lib/analytics.ts` drops screen resolution and language, strips every query parameter except
+`formatversion`, `ebd`, `rolle`, `chapter` and `pruefi`, and keeps those only if their value is one
+the app knows (an `EdifactFormatVersion` or `current`, an EBD key like `E_0453`, known roles and
+chapters, a five-digit Prüfidentifikator). An external referrer is reduced to its origin, and a
+pageview whose cleaned url equals the previous one is not sent twice. Users can opt out on
+`/reichweitenmessung/`. The footer link "Reichweitenmessung" and that page only exist while a valid
+id is set: without one the link is hidden and the page sends visitors to the start page.
+
 | File                           | Purpose                                                |
 | ------------------------------ | ------------------------------------------------------ |
 | `Dockerfile`                   | two-stage build: node 20 → nginx                       |

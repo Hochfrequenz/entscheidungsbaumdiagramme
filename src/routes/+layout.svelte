@@ -3,6 +3,7 @@
 
   import { onMount, type Snippet, untrack } from "svelte";
 
+  import { initAnalytics } from "#lib/analytics.ts";
   import { Footer } from "#lib/components/index.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -19,7 +20,9 @@
     return (
       pathname === resolve("/") ||
       pathname === resolve("mcp-info/") ||
-      pathname === resolve("/mcp-info")
+      pathname === resolve("/mcp-info") ||
+      pathname === resolve("reichweitenmessung/") ||
+      pathname === resolve("/reichweitenmessung")
     );
   }
 
@@ -32,6 +35,13 @@
   }
 
   onMount(async () => {
+    // Independent of login, and a no-op unless APP_UMAMI_WEBSITE_ID is set at runtime.
+    try {
+      initAnalytics();
+    } catch (e) {
+      console.error(e);
+    }
+
     let returnTo: string | undefined;
     try {
       await auth.createClient();

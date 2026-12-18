@@ -33,7 +33,8 @@ cat > "$CONFIG_DIR/config.js" <<JS
 // Generated at container start — do not edit. Source: APP_* environment variables.
 window.__APP_CONFIG__ = {
   auth0Domain: "$(esc "${APP_AUTH0_DOMAIN:-}")",
-  auth0ClientId: "$(esc "${APP_AUTH0_CLIENT_ID:-}")"
+  auth0ClientId: "$(esc "${APP_AUTH0_CLIENT_ID:-}")",
+  umamiWebsiteId: "$(esc "${APP_UMAMI_WEBSITE_ID:-}")"
 };
 JS
 
@@ -52,5 +53,13 @@ warn_if_empty() {
 
 warn_if_empty APP_AUTH0_CLIENT_ID "Auth0 login will not work"
 warn_if_empty APP_AUTH0_DOMAIN "Auth0 login will not work"
+# APP_UMAMI_WEBSITE_ID is NOT warned about when empty: that is the intended default. It is the off
+# switch for the Umami tracker, set only once the data protection officer has approved the
+# measurement. A value that is not a UUID is warned about, because the app ignores it (see
+# getUmamiWebsiteId in src/lib/analytics.ts) and the measurement would silently stay off.
+umami_id=$(printf '%s' "${APP_UMAMI_WEBSITE_ID:-}" | tr -d '\n\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+if [ -n "$umami_id" ] && ! printf '%s\n' "$umami_id" | grep -Eqi '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+  echo "entrypoint: WARNING - APP_UMAMI_WEBSITE_ID is not a UUID; the Umami tracker stays off" >&2
+fi
 
 exec "$@"

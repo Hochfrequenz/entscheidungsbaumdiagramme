@@ -53,6 +53,8 @@ export default [
         Node: "readonly",
         HTMLButtonElement: "readonly",
         navigator: "readonly",
+        Document: "readonly",
+        Storage: "readonly",
         // Node.js globals
         process: "readonly",
       },

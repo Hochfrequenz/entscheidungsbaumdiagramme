@@ -1,7 +1,7 @@
 import adapter from "@sveltejs/adapter-static";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
@@ -29,6 +29,13 @@ export default defineConfig({
       $server: path.resolve("./src/server"),
       $src: path.resolve("./src"),
     },
+    // Component tests mount Svelte components in jsdom, so vitest needs Svelte's client build.
+    ...(process.env.VITEST ? { conditions: ["browser"] } : {}),
+  },
+  test: {
+    // mcp/ is a separate package with its own tests.
+    include: ["src/**/*.test.ts"],
+    environment: "node",
   },
   server: {
     fs: {
