@@ -139,7 +139,9 @@ build-time fallback. Empty or unset (the default, also in `static/config.js`) me
 script is not loaded at all. Set it in the stack in hf-apps-collection only after the data
 protection officer has approved the measurement. The hook in `src/lib/analytics.ts` drops screen
 resolution and language and strips every query parameter except `formatversion`, `ebd`, `rolle`
-and `chapter`; users can opt out on `/reichweitenmessung/`.
+and `chapter`; users can opt out on `/reichweitenmessung/`. The footer link "Reichweitenmessung" and
+that page only exist while an id is set: without one the link is hidden and the page sends visitors
+to the start page.
 
 | File                           | Purpose                                                |
 | ------------------------------ | ------------------------------------------------------ |

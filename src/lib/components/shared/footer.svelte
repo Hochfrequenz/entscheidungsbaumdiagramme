@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { getUmamiWebsiteId } from "#lib/analytics.ts";
   import { IconHeart, IconLogoWithText } from "#lib/components/index.ts";
   import { asset, resolve } from "$app/paths";
 
@@ -13,7 +14,11 @@
   };
   let versionInfo: VersionInfo | null = null;
 
+  // The Reichweitenmessung link only exists when Umami is switched on (APP_UMAMI_WEBSITE_ID).
+  let umamiConfigured = false;
+
   onMount(async () => {
+    umamiConfigured = Boolean(getUmamiWebsiteId());
     const response = await fetch(asset("version.json"));
     const data: VersionInfo = await response.json();
     versionInfo = data;
@@ -75,10 +80,12 @@
         >
           Datenschutz
         </a>
-        <span> | </span>
-        <a class="mx-2" href={resolve("reichweitenmessung/")}>
-          Reichweitenmessung
-        </a>
+        {#if umamiConfigured}
+          <span> | </span>
+          <a class="mx-2" href={resolve("reichweitenmessung/")}>
+            Reichweitenmessung
+          </a>
+        {/if}
         <span> | </span>
         <a
           class="mx-2"

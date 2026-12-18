@@ -133,6 +133,19 @@ type AnalyticsWindow = {
 };
 
 /**
+ * The Umami website id configured at runtime, trimmed, or undefined if it is missing or blank.
+ * Single source of truth for "is the measurement switched on": the loader, the footer link and
+ * the /reichweitenmessung/ page all use it.
+ */
+export function getUmamiWebsiteId(
+  win: AnalyticsWindow = window as unknown as AnalyticsWindow,
+): string | undefined {
+  const websiteId = win.__APP_CONFIG__?.umamiWebsiteId;
+  if (typeof websiteId !== "string") return undefined;
+  return websiteId.trim() || undefined;
+}
+
+/**
  * Adds the Umami tracker if a website id is configured at runtime. Without one nothing happens.
  * The hook is registered before the script is inserted, because the tracker looks it up by name.
  */
@@ -140,7 +153,7 @@ export function initAnalytics(
   win: AnalyticsWindow = window as unknown as AnalyticsWindow,
   doc: Document = document,
 ): void {
-  const websiteId = win.__APP_CONFIG__?.umamiWebsiteId?.trim();
+  const websiteId = getUmamiWebsiteId(win);
   if (!websiteId) return;
   if (doc.querySelector(`script[src="${UMAMI_SCRIPT_URL}"]`)) return;
 

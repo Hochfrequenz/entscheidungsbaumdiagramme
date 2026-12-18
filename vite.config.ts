@@ -29,6 +29,8 @@ export default defineConfig({
       $server: path.resolve("./src/server"),
       $src: path.resolve("./src"),
     },
+    // Component tests mount Svelte components in jsdom, so vitest needs Svelte's client build.
+    ...(process.env.VITEST ? { conditions: ["browser"] } : {}),
   },
   test: {
     // mcp/ is a separate package with its own tests.

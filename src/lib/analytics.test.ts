@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   beforeSend,
+  getUmamiWebsiteId,
   initAnalytics,
   isTrackingDisabled,
   sanitizeUrl,
@@ -180,6 +181,35 @@ function fakeDocument() {
   };
   return { doc: doc as unknown as Document, appended };
 }
+
+describe("getUmamiWebsiteId", () => {
+  // Decides whether the tracker, the footer link and the /reichweitenmessung/ page exist.
+  it("is undefined without a website id", () => {
+    for (const config of [
+      undefined,
+      {},
+      { umamiWebsiteId: "" },
+      { umamiWebsiteId: "  " },
+    ]) {
+      expect(getUmamiWebsiteId({ __APP_CONFIG__: config })).toBeUndefined();
+    }
+  });
+
+  it("ignores a website id that is not a string", () => {
+    const win = { __APP_CONFIG__: { umamiWebsiteId: 42 } };
+    expect(
+      getUmamiWebsiteId(
+        win as unknown as Parameters<typeof getUmamiWebsiteId>[0],
+      ),
+    ).toBeUndefined();
+  });
+
+  it("returns the trimmed website id", () => {
+    expect(
+      getUmamiWebsiteId({ __APP_CONFIG__: { umamiWebsiteId: " 0a1b2c3d " } }),
+    ).toBe("0a1b2c3d");
+  });
+});
 
 describe("initAnalytics", () => {
   it("adds no script without a website id", () => {
