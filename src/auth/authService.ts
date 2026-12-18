@@ -14,12 +14,23 @@ type AppState = { returnTo?: string };
 
 /** Accepts only in-app paths, so a crafted value cannot redirect off-site. */
 function isSafeReturnTo(path: unknown): path is string {
-  return (
-    typeof path === "string" &&
-    path.startsWith("/") &&
-    !path.startsWith("//") &&
-    !path.startsWith("/\\")
-  );
+  if (
+    typeof path !== "string" ||
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path.startsWith("/\\")
+  ) {
+    return false;
+  }
+  // The URL parser drops tabs and newlines, so "/\t/evil.example" would become "//evil.example":
+  // only accept paths that really stay on this origin.
+  try {
+    return (
+      new URL(path, window.location.origin).origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 // Set once logout starts: the store change makes the guard try to remember the page being left,
