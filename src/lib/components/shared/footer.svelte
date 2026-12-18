@@ -38,7 +38,7 @@
         {#if versionInfo}
           <span class="ml-1">-</span>
           <a
-            href="/version.json"
+            href={asset("version.json")}
             class="mx-1 cursor-pointer"
             title="commit {versionInfo.commit_hash} built on {versionInfo.build_date}"
           >

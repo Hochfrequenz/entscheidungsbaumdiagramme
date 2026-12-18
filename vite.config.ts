@@ -12,11 +12,11 @@ export default defineConfig({
         pages: "build",
         assets: "build",
         fallback: "404.html",
-        paths: { base: process.env.BASE_PATH || "" },
-        files: { assets: "static" },
         precompress: true,
         strict: true,
       }),
+      // kit 3 checks _app/version.json hourly by default; nothing here uses the "updated" signal.
+      version: { pollInterval: 0 },
     }),
   ],
   build: {
