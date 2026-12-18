@@ -33,7 +33,8 @@ cat > "$CONFIG_DIR/config.js" <<JS
 // Generated at container start — do not edit. Source: APP_* environment variables.
 window.__APP_CONFIG__ = {
   auth0Domain: "$(esc "${APP_AUTH0_DOMAIN:-}")",
-  auth0ClientId: "$(esc "${APP_AUTH0_CLIENT_ID:-}")"
+  auth0ClientId: "$(esc "${APP_AUTH0_CLIENT_ID:-}")",
+  umamiWebsiteId: "$(esc "${APP_UMAMI_WEBSITE_ID:-}")"
 };
 JS
 
@@ -52,5 +53,7 @@ warn_if_empty() {
 
 warn_if_empty APP_AUTH0_CLIENT_ID "Auth0 login will not work"
 warn_if_empty APP_AUTH0_DOMAIN "Auth0 login will not work"
+# APP_UMAMI_WEBSITE_ID is NOT warned about: empty is the intended default. It is the off switch
+# for the Umami tracker, set only once the data protection officer has approved the measurement.
 
 exec "$@"

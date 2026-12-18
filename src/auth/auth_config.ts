@@ -11,6 +11,9 @@ declare global {
     __APP_CONFIG__?: {
       auth0Domain?: string;
       auth0ClientId?: string;
+      // Umami website id from APP_UMAMI_WEBSITE_ID. Runtime only, no build-time fallback:
+      // empty or missing means the tracker is not loaded (see src/lib/analytics.ts).
+      umamiWebsiteId?: string;
     };
   }
 }

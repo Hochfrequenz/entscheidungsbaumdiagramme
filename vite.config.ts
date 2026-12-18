@@ -1,5 +1,5 @@
 import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
@@ -14,6 +14,11 @@ export default defineConfig({
       $server: path.resolve("./src/server"),
       $src: path.resolve("./src"),
     },
+  },
+  test: {
+    // mcp/ is a separate package with its own tests.
+    include: ["src/**/*.test.ts"],
+    environment: "node",
   },
   server: {
     fs: {

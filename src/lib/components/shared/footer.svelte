@@ -76,6 +76,8 @@
           Datenschutz
         </a>
         <span> | </span>
+        <a class="mx-2" href="{base}/reichweitenmessung/">Reichweitenmessung</a>
+        <span> | </span>
         <a
           class="mx-2"
           target="_blank"

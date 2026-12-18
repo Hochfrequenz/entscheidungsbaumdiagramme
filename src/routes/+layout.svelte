@@ -6,6 +6,7 @@
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
   import { page } from "$app/stores";
+  import { initAnalytics } from "$lib/analytics";
   import { Footer } from "$lib/components";
   import auth from "$src/auth/authService";
   import { isAuthenticated } from "$src/store";
@@ -17,7 +18,9 @@
     return (
       pathname === `${base}/` ||
       pathname === `${base}/mcp-info/` ||
-      pathname === `${base}/mcp-info`
+      pathname === `${base}/mcp-info` ||
+      pathname === `${base}/reichweitenmessung/` ||
+      pathname === `${base}/reichweitenmessung`
     );
   }
 
@@ -30,6 +33,13 @@
   }
 
   onMount(async () => {
+    // Independent of login, and a no-op unless APP_UMAMI_WEBSITE_ID is set at runtime.
+    try {
+      initAnalytics();
+    } catch (e) {
+      console.error(e);
+    }
+
     let returnTo: string | undefined;
     try {
       await auth.createClient();
