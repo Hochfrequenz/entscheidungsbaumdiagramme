@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import type { EbdNameExtended } from "$lib/types/metadata";
+  import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
   export let ebds: EbdNameExtended[] = [];
   export let disabled: boolean = false;

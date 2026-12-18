@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { browser } from "$app/environment";
-  import { base } from "$app/paths";
-  import { CodeBlock, CopyButton, Tabs } from "$lib/components";
+  import { CodeBlock, CopyButton, Tabs } from "#lib/components/index.ts";
   import {
     CURSOR_CLIENT_ID,
     GEMINI_CLIENT_ID,
     GEMINI_REDIRECT_URI,
     MCP_FAMILY,
     OWN_SLUG,
-  } from "$lib/mcp-family";
-  import { ownMcpUrl, PROD_MCP_URL } from "$lib/mcp-own-url";
-  import { MCP_INFO_QUESTIONS } from "$lib/mcp-questions";
+  } from "#lib/mcp-family.ts";
+  import { ownMcpUrl, PROD_MCP_URL } from "#lib/mcp-own-url.ts";
+  import { MCP_INFO_QUESTIONS } from "#lib/mcp-questions.ts";
+  import { browser } from "$app/env";
+  import { resolve } from "$app/paths";
 
   // The URL of the host this page is served from, see `ownMcpUrl` (prod outside *.hochfrequenz.app).
   const mcpUrl = browser ? ownMcpUrl(window.location) : PROD_MCP_URL;
@@ -310,7 +310,7 @@
     </p>
 
     <div class="mt-4 pt-4 border-t-2 border-dashed border-primary">
-      <a href="{base}/" class="text-sm hover:underline">
+      <a href={resolve("/")} class="text-sm hover:underline">
         ← Zurück zur Startseite
       </a>
     </div>

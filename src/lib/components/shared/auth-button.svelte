@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { IconLogout } from "$lib/components";
+  import { IconLogout } from "#lib/components/index.ts";
   import auth from "$src/auth/authService";
   import { isAuthenticated } from "$src/store";
 

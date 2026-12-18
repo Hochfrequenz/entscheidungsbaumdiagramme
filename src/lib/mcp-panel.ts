@@ -1,6 +1,6 @@
-import { MCP_FAMILY, OWN_SLUG } from "$lib/mcp-family";
-import { ownMcpUrl } from "$lib/mcp-own-url";
-import { mcpQuestion } from "$lib/mcp-questions";
+import { MCP_FAMILY, OWN_SLUG } from "#lib/mcp-family.ts";
+import { ownMcpUrl } from "#lib/mcp-own-url.ts";
+import { mcpQuestion } from "#lib/mcp-questions.ts";
 
 export type McpPanelFamilyEntry = {
   slug: string;

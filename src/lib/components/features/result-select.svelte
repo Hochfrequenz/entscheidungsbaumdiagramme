@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ResultGroup } from "$lib/ebd-way";
+  import type { ResultGroup } from "#lib/ebd-way.ts";
 
   export let groups: ResultGroup[] = []; // result groups of the shown EBD (codes, then Ende, then note-only results)
   export let selected: string = ""; // key of the highlighted result group, "" for none

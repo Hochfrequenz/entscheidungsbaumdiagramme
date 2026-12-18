@@ -1,23 +1,25 @@
 <script lang="ts">
   import "$src/app.scss";
 
-  import { onMount } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
 
+  import { Footer } from "#lib/components/index.ts";
   import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
-  import { page } from "$app/stores";
-  import { Footer } from "$lib/components";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
   import auth from "$src/auth/authService";
   import { isAuthenticated } from "$src/store";
 
-  let isLoading = true;
+  let { children }: { children?: Snippet } = $props();
+
+  let isLoading = $state(true);
 
   // Reachable without login. The site uses trailingSlash = "always", but accept both forms.
   function isPublicPath(pathname: string): boolean {
     return (
-      pathname === `${base}/` ||
-      pathname === `${base}/mcp-info/` ||
-      pathname === `${base}/mcp-info`
+      pathname === resolve("/") ||
+      pathname === resolve("mcp-info/") ||
+      pathname === resolve("/mcp-info")
     );
   }
 
@@ -26,7 +28,7 @@
     if (!isPublicPath(pathname)) {
       auth.rememberReturnTo(pathname + search + hash);
     }
-    goto(`${base}/`);
+    goto(resolve("/"));
   }
 
   onMount(async () => {
@@ -56,21 +58,28 @@
     }
 
     if (returnTo && $isAuthenticated) {
-      await goto(returnTo, { replaceState: true });
+      try {
+        await goto(returnTo, { replace: true });
+      } catch {
+        // kit 3's goto rejects paths that match no route; let the server answer those (404 page).
+        window.location.replace(returnTo);
+      }
     }
 
     isAuthenticated.subscribe((value: boolean) => {
-      if (!value && !isLoading && !isPublicPath($page.url.pathname)) {
+      if (!value && !isLoading && !isPublicPath(page.url.pathname)) {
         sendToLandingPage();
       }
     });
   });
 
-  $: if (!$isAuthenticated && !isLoading && !isPublicPath($page.url.pathname)) {
-    sendToLandingPage();
-  }
+  $effect(() => {
+    if (!$isAuthenticated && !isLoading && !isPublicPath(page.url.pathname)) {
+      untrack(sendToLandingPage);
+    }
+  });
 
-  $: isEbdRoute = $page.url.pathname.startsWith(`${base}/ebd`);
+  const isEbdRoute = $derived(page.url.pathname.startsWith(resolve("/ebd")));
 </script>
 
 {#if isLoading}
@@ -84,7 +93,7 @@
     class:h-screen={isEbdRoute}
   >
     <main class="flex-grow flex flex-col" class:overflow-hidden={isEbdRoute}>
-      <slot />
+      {@render children?.()}
     </main>
     {#if !isEbdRoute}
       <Footer />
