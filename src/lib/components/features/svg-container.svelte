@@ -9,7 +9,7 @@
     type ResultGroup,
     type Way,
     WILDCARD_KEY,
-  } from "$lib/ebd-way";
+  } from "#lib/ebd-way.ts";
 
   export let svgContent: string = "";
   export let isLoading: boolean = false;

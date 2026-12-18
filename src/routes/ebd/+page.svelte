@@ -2,8 +2,6 @@
   import { getCurrentEdifactFormatVersion } from "@hochfrequenz/efoli";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
   import {
     AuthButton,
     ErrorPage,
@@ -13,11 +11,22 @@
     McpPanel,
     ResultSelect,
     SvgContainer,
-  } from "$lib/components";
-  import { isMissingEbd } from "$lib/data/missing-ebds";
-  import type { ResultGroup } from "$lib/ebd-way";
-  import type { EbdNameExtended } from "$lib/types/metadata";
-  import { extractSectionHeading } from "$lib/types/metadata";
+  } from "#lib/components/index.ts";
+  import { isMissingEbd } from "#lib/data/missing-ebds.ts";
+  import type { ResultGroup } from "#lib/ebd-way.ts";
+  import { ahbUrl, hasProzesseData, prozesseUrl } from "#lib/links.ts";
+  import {
+    chipText,
+    filterByPruefi,
+    isLookupActive,
+    lookupMessage,
+    parsePruefi,
+  } from "#lib/pruefi-lookup.ts";
+  import type { EbdNameExtended } from "#lib/types/metadata.ts";
+  import { extractSectionHeading } from "#lib/types/metadata.ts";
+  import { goto } from "$app/navigation";
+  import { asset, resolve } from "$app/paths";
+  import type { AssetPath } from "$app/types";
 
   import type { PageData } from "./$types";
 
@@ -27,6 +36,10 @@
   let selectedEbd: string = data.initialState.ebd;
   let selectedRoles: string[] = data.initialState.roles || [];
   let selectedChapters: string[] = data.initialState.chapters || [];
+  // `?pruefi=` exact lookup: trimmed value of the parameter, null while there is none
+  let pruefiParam: string | null = null;
+  // heading of the active section filter (the filter panel keeps no state the page can read)
+  let selectedSection = "";
   let ebdList: EbdNameExtended[] = filterEbds(
     selectedFormatVersion,
     selectedRoles,
@@ -54,6 +67,20 @@
     );
   }
 
+  // Rebuild the list when the lookup changes. Only pruefiParam is named here on purpose: this
+  // block only re-runs for the variables it names, and it must not re-run (and re-apply the
+  // section) for role or chapter changes.
+  $: if (pruefiParam !== undefined) rebuildForLookup();
+  function rebuildForLookup() {
+    if (!selectedFormatVersion) return;
+    ebdList = filterEbds(
+      selectedFormatVersion,
+      selectedRoles,
+      selectedChapters,
+      selectedSection || undefined,
+    );
+  }
+
   function updateURL() {
     // make sure URL updates only if the initial load phase is over
     if (isInitialLoad) return;
@@ -62,6 +89,9 @@
 
     if (selectedFormatVersion) {
       params.set("formatversion", selectedFormatVersion);
+    }
+    if (pruefiParam !== null) {
+      params.set("pruefi", pruefiParam);
     }
     if (selectedRoles.length > 0) {
       params.set("rolle", selectedRoles.join(","));
@@ -73,8 +103,8 @@
       params.set("ebd", selectedEbd);
     }
 
-    const url = `${base}/ebd/?${params.toString()}`;
-    goto(url, { replaceState: true, keepFocus: true });
+    const url = resolve(`ebd/?${params.toString()}`);
+    goto(url, { replace: true, reset: false });
   }
 
   onMount(async () => {
@@ -91,9 +121,9 @@
       if (formatVersion) {
         const resolved = new URLSearchParams(searchParams);
         resolved.set("formatversion", formatVersion);
-        await goto(`${base}/ebd/?${resolved.toString()}`, {
-          replaceState: true,
-          keepFocus: true,
+        await goto(resolve(`ebd/?${resolved.toString()}`), {
+          replace: true,
+          reset: false,
         });
       }
     }
@@ -104,6 +134,10 @@
 
     if (formatVersion) selectedFormatVersion = formatVersion;
     if (ebd) selectedEbd = ebd;
+    // Order matters: without `formatversion` in the URL, FormatVersionSelect's onMount (child, runs
+    // first) calls handleFormatVersionSelect, which resets pruefiParam. Setting it here, after
+    // that, keeps the lookup.
+    pruefiParam = searchParams.get("pruefi")?.trim() ?? null;
     if (rolesParam) {
       selectedRoles = rolesParam.split(",");
     }
@@ -119,11 +153,16 @@
       );
     }
 
+    // single hit: only here, on a deep link; a filter change never selects by itself
+    applyLookupToSelection(true);
+
     if (selectedFormatVersion && selectedEbd) {
       await loadSvg();
     }
 
     isInitialLoad = false;
+    // updateURL() returned early until now: write the state the page shows (e.g. the single hit)
+    if (pruefiParam !== null) updateURL();
   });
 
   async function loadSvg() {
@@ -141,7 +180,9 @@
 
     isLoading = true;
     error = false;
-    const ebdPath = `${base}/ebd/${selectedFormatVersion}/${selectedEbd}.svg`;
+    const ebdPath = asset(
+      `ebd/${selectedFormatVersion}/${selectedEbd}.svg` as AssetPath,
+    );
 
     try {
       const response = await fetch(ebdPath);
@@ -165,6 +206,9 @@
     selectedEbd = "";
     svgContent = "";
     selectedResult = "";
+    // a new Formatversion removes the lookup; the section input resets itself, so does the state
+    pruefiParam = null;
+    selectedSection = "";
     ebdList = version ? filterEbds(version, [], []) : [];
     updateURL();
   }
@@ -181,6 +225,7 @@
     ebdList = selectedFormatVersion
       ? filterEbds(selectedFormatVersion, roles, selectedChapters)
       : [];
+    applyLookupToSelection();
     updateURL();
   }
 
@@ -189,12 +234,14 @@
     ebdList = selectedFormatVersion
       ? filterEbds(selectedFormatVersion, selectedRoles, chapters)
       : [];
+    applyLookupToSelection();
     updateURL();
   }
 
   function handleSectionSelect(ebdCode: string) {
     if (!ebdCode) {
       // reset list of selectable EBD options of ebd-input as soon as filter is cleared
+      selectedSection = "";
       ebdList = filterEbds(
         selectedFormatVersion,
         selectedRoles,
@@ -206,6 +253,7 @@
       if (section) {
         const sectionHeading = extractSectionHeading(section);
         if (sectionHeading) {
+          selectedSection = sectionHeading;
           ebdList = filterEbds(
             selectedFormatVersion,
             selectedRoles,
@@ -215,7 +263,43 @@
         }
       }
     }
+    applyLookupToSelection();
     updateURL();
+  }
+
+  function handlePruefiRemove() {
+    pruefiParam = null;
+    ebdList = filterEbds(
+      selectedFormatVersion,
+      selectedRoles,
+      selectedChapters,
+      selectedSection || undefined,
+    );
+    updateURL();
+  }
+
+  // While the lookup is active: an EBD that is no hit is dropped (the lookup wins). A selected EBD
+  // that is a hit stays. Hits are the lookup alone, before role, chapter and section.
+  // With selectSingleHit (onMount only, the deep link) a single hit of the list is selected too;
+  // the caller loads the SVG.
+  function applyLookupToSelection(selectSingleHit = false) {
+    // computed here, not read from the reactive `lookup`: onMount sets pruefiParam just before
+    const current = parsePruefi(pruefiParam);
+    if (!isLookupActive(current)) return;
+    const lookupHits = filterByPruefi(
+      data.ebds[selectedFormatVersion] || [],
+      current,
+    );
+    if (selectedEbd && !lookupHits.some((e) => e.ebd_code === selectedEbd)) {
+      selectedEbd = "";
+      svgContent = "";
+      error = false;
+      selectedResult = "";
+    }
+    if (selectSingleHit && !selectedEbd && ebdList.length === 1) {
+      selectedEbd = ebdList[0].ebd_code;
+      selectedResult = "";
+    }
   }
 
   function filterEbds(
@@ -223,9 +307,14 @@
     roles: string[],
     chapters: string[],
     section?: string,
+    pruefi: string | null = pruefiParam,
   ): EbdNameExtended[] {
     const formatVersionMetadata = data.metadata[formatVersion] || {};
-    const allEbds = data.ebds[formatVersion] || [];
+    // the lookup applies in every call, also without role, chapter or section
+    const allEbds = filterByPruefi(
+      data.ebds[formatVersion] || [],
+      parsePruefi(pruefi),
+    );
 
     if (!roles.length && !chapters.length && !section) return allEbds;
 
@@ -249,6 +338,30 @@
       return matchesRole && matchesChapter && matchesSection;
     });
   }
+
+  $: lookup = parsePruefi(pruefiParam);
+  $: formatVersionEbds = data.ebds[selectedFormatVersion] || [];
+  $: message = lookupMessage(lookup, selectedFormatVersion, formatVersionEbds);
+  // no count while there is no hit, no mapping or the value is invalid
+  $: chipCount =
+    lookup.state === "valid" && selectedFormatVersion && !message
+      ? ebdList.length
+      : null;
+
+  // may be undefined, null or [] (absent for e.g. FV2504)
+  $: pruefidentifikatoren =
+    !error && selectedEbd
+      ? (data.metadata[selectedFormatVersion]?.[selectedEbd]?.metadata
+          .pruefidentifikatoren ?? [])
+      : [];
+
+  // "Prozesse" shows for a selected EBD that is not in an error state and not replaced by a lookup message; it also shows while the SVG is still loading
+  $: showProzesse =
+    !!selectedEbd &&
+    !error &&
+    !message &&
+    !isMissingEbd(selectedFormatVersion, selectedEbd) &&
+    hasProzesseData(selectedFormatVersion);
 
   let isFilterPanelOpen = false;
 
@@ -309,16 +422,75 @@
     <div class="w-full py-12 bg-secondary relative z-10"></div>
   {/if}
 
-  <div class="flex-1 bg-secondary p-4">
-    {#if error}
-      <ErrorPage ebdCode={selectedEbd} formatVersion={selectedFormatVersion} />
-    {:else}
-      <SvgContainer
-        {svgContent}
-        {isLoading}
-        bind:groups={resultGroups}
-        bind:selectedGroup={selectedResult}
-      />
+  <div class="flex-1 flex flex-col bg-secondary p-4">
+    {#if isLookupActive(lookup)}
+      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+        <span
+          class="inline-flex items-center gap-1 bg-white text-gray-800 text-sm pl-3 pr-1 py-0.5 rounded-full ring-1 ring-black/10"
+          data-testid="pruefi-chip"
+        >
+          {chipText(lookup, chipCount)}
+          <button
+            type="button"
+            aria-label="Filter Prüfidentifikator entfernen"
+            class="w-6 h-6 rounded-full text-gray-600 hover:bg-gray-100 transition-all duration-300 ease-in-out"
+            on:click={handlePruefiRemove}
+          >
+            ×
+          </button>
+        </span>
+      </div>
     {/if}
+    {#if pruefidentifikatoren.length > 0 || showProzesse}
+      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+        {#if pruefidentifikatoren.length > 0}
+          <span class="text-sm text-gray-700">
+            Prüfidentifikatoren (AHB-Tabellen):
+          </span>
+          <div class="flex flex-wrap gap-2">
+            {#each pruefidentifikatoren as entry}
+              <a
+                href={ahbUrl(entry.format_version, entry.pruefidentifikator)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="AHB {entry.pruefidentifikator} in AHB-Tabellen öffnen"
+                class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+              >
+                {entry.pruefidentifikator}
+              </a>
+            {/each}
+          </div>
+        {/if}
+        {#if showProzesse}
+          <a
+            href={prozesseUrl(selectedFormatVersion, selectedEbd)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Prozesse mit diesem EBD in MaKo-Prozesse anzeigen"
+            data-testid="prozesse-link"
+            class="ml-auto bg-mako_primary text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+          >
+            Prozesse
+          </a>
+        {/if}
+      </div>
+    {/if}
+    <div class="flex-1 min-h-0">
+      {#if message}
+        <p class="text-gray-800" data-testid="pruefi-message">{message}</p>
+      {:else if error}
+        <ErrorPage
+          ebdCode={selectedEbd}
+          formatVersion={selectedFormatVersion}
+        />
+      {:else}
+        <SvgContainer
+          {svgContent}
+          {isLoading}
+          bind:groups={resultGroups}
+          bind:selectedGroup={selectedResult}
+        />
+      {/if}
+    </div>
   </div>
 </div>

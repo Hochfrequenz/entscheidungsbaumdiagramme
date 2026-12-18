@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { base } from "$app/paths";
-  import { IconDownload } from "$lib/components";
-  import { HEADER_BUTTON } from "$lib/header-button";
+  import { IconDownload } from "#lib/components/index.ts";
+  import { HEADER_BUTTON } from "#lib/header-button.ts";
+  import { asset } from "$app/paths";
+  import type { AssetPath } from "$app/types";
 
   export let currentFormatVersion: string = "";
   export let currentEbd: string = "";
@@ -43,7 +44,9 @@
       return;
 
     isExportReady = false;
-    const ebdPath = `${base}/ebd/${currentFormatVersion}/${currentEbd}.svg`;
+    const ebdPath = asset(
+      `ebd/${currentFormatVersion}/${currentEbd}.svg` as AssetPath,
+    );
 
     try {
       const response = await fetch(ebdPath);

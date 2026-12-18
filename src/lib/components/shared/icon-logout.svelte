@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from "$app/paths";
+  import { asset } from "$app/paths";
 
   export let width = "16";
   export let height = "16";
@@ -7,7 +7,7 @@
 </script>
 
 <img
-  src="{base}/companystylesheet/icons/logout.svg"
+  src={asset("companystylesheet/icons/logout.svg")}
   {width}
   {height}
   alt="Logout icon"

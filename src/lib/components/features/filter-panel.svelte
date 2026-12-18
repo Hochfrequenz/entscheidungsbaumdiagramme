@@ -6,8 +6,8 @@
     FilterRoleSelect,
     FilterSectionInput,
     IconFilter,
-  } from "$lib/components";
-  import type { MetaData } from "$lib/types/metadata";
+  } from "#lib/components/index.ts";
+  import type { MetaData } from "#lib/types/metadata.ts";
 
   const dispatch = createEventDispatcher<{
     panelToggle: { isOpen: boolean };

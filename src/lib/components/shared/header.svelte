@@ -1,15 +1,15 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
 
-  import { base } from "$app/paths";
   import {
     EbdInput,
     EbdNavigation,
     FilterPanel,
     FormatVersionSelect,
     IconLogo,
-  } from "$lib/components";
-  import type { EbdNameExtended, MetaData } from "$lib/types/metadata";
+  } from "#lib/components/index.ts";
+  import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
+  import { resolve } from "$app/paths";
 
   type PanelToggleEvent = {
     detail: {
@@ -55,7 +55,7 @@
       <!-- The fields shrink down to 120 px each; the group stops shrinking at 742 px (its content at that point), below which the header overflows to the right as before. -->
       <div class="flex items-center gap-4 min-w-[742px] hdrwords:min-w-[922px]">
         <div class="flex pt-1 shrink-0">
-          <a href="{base}/" class="w-7 h-7" title="landingpage">
+          <a href={resolve("/")} class="w-7 h-7" title="landingpage">
             <IconLogo size={23} />
           </a>
           <span class="text-xl px-4 text-black/70 whitespace-nowrap">

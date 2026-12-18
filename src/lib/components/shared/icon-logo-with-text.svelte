@@ -1,5 +1,5 @@
 <script>
-  import { base } from "$app/paths";
+  import { asset } from "$app/paths";
 
   export let width = 160;
 </script>
@@ -8,6 +8,6 @@
   class="me-5"
   style:width="{width}px"
   {width}
-  src="{base}/companystylesheet/logo_weiss.svg"
+  src={asset("companystylesheet/logo_weiss.svg")}
   alt="Hochfrequenz-Logo"
 />

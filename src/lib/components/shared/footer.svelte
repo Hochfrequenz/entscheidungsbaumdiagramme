@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { base } from "$app/paths";
-  import { IconHeart, IconLogoWithText } from "$lib/components";
+  import { IconHeart, IconLogoWithText } from "#lib/components/index.ts";
+  import { asset, resolve } from "$app/paths";
 
   let currentYear = new Date().getFullYear();
 
@@ -14,7 +14,7 @@
   let versionInfo: VersionInfo | null = null;
 
   onMount(async () => {
-    const response = await fetch(`${base}/version.json`);
+    const response = await fetch(asset("version.json"));
     const data: VersionInfo = await response.json();
     versionInfo = data;
   });
@@ -23,7 +23,7 @@
 <footer class="bg-secondary px-6 py-4">
   <div class="flex items-center justify-between min-w-0">
     <div class="flex-shrink-0">
-      <a href="{base}/" title="landingpage">
+      <a href={resolve("/")} title="landingpage">
         <IconLogoWithText width={160} />
       </a>
     </div>
@@ -38,7 +38,7 @@
         {#if versionInfo}
           <span class="ml-1">-</span>
           <a
-            href="/version.json"
+            href={asset("version.json")}
             class="mx-1 cursor-pointer"
             title="commit {versionInfo.commit_hash} built on {versionInfo.build_date}"
           >
@@ -66,7 +66,7 @@
           <code>rebdhuhn</code>
         </a>
         <span> | </span>
-        <a class="mx-2" href="{base}/mcp-info/">MCP</a>
+        <a class="mx-2" href={resolve("mcp-info/")}>MCP</a>
         <span> | </span>
         <a
           class="mx-2"
@@ -76,7 +76,9 @@
           Datenschutz
         </a>
         <span> | </span>
-        <a class="mx-2" href="{base}/reichweitenmessung/">Reichweitenmessung</a>
+        <a class="mx-2" href={resolve("reichweitenmessung/")}>
+          Reichweitenmessung
+        </a>
         <span> | </span>
         <a
           class="mx-2"

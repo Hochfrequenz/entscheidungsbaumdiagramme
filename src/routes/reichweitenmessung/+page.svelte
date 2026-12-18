@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { isTrackingDisabled, setTrackingDisabled } from "$lib/analytics";
+  import { isTrackingDisabled, setTrackingDisabled } from "#lib/analytics.ts";
 
   // Opt-out page for the Umami measurement (HAPPS-10). Works whether or not a website id is
   // configured: the switch only writes localStorage["umami.disabled"], which the tracker checks.

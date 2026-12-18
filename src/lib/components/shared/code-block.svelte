@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CopyButton from "$lib/components/shared/copy-button.svelte";
+  import CopyButton from "#lib/components/shared/copy-button.svelte";
 
   export let text: string;
   export let wrap = false;
