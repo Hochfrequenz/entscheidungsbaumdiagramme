@@ -27,9 +27,9 @@ const MAX_VALUE_LENGTH = 100;
 // Checked on the NORMALISED value (see below), and without \b: a word boundary does not exist
 // between a letter and a digit, so "malo51238696781" would slip through a \b-based pattern.
 const SENSITIVE_PATTERNS: readonly RegExp[] = [
-  /(?<!\d)\d{11}(?!\d)/, // MaLo-ID
+  /(?:^|\D)\d{11}(?!\d)/, // MaLo-ID
   /DE[0-9A-Z]{31}/i, // Zählpunktbezeichnung / MeLo-ID
-  /(?<![0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-IDs
+  /(?:^|[^0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-IDs
   /\d{10,}/, // any long run of digits (IDs, phone numbers, ...)
 ];
 
