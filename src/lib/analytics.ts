@@ -42,8 +42,34 @@ function normalise(value: string): string {
   return value.replace(/[\s.\-_/,]/g, "");
 }
 
-function isSafeValue(value: string): boolean {
-  if (value.length > MAX_VALUE_LENGTH) return false;
+const MAX_DECODE_ROUNDS = 3;
+
+/**
+ * Decodes a value that URLSearchParams has already decoded once, again, until no percent sign is
+ * left (at most MAX_DECODE_ROUNDS times). Returns null — fail closed — if decoding throws or the
+ * result still contains a percent escape: "%2540" or "%2535%2531..." would otherwise slip past
+ * the "@" and digit checks.
+ */
+function fullyDecode(value: string): string | null {
+  let decoded = value;
+  for (
+    let round = 0;
+    round < MAX_DECODE_ROUNDS && decoded.includes("%");
+    round++
+  ) {
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      return null;
+    }
+  }
+  return /%[0-9A-F]{2}/i.test(decoded) ? null : decoded;
+}
+
+function isSafeValue(raw: string): boolean {
+  if (raw.length > MAX_VALUE_LENGTH) return false;
+  const value = fullyDecode(raw);
+  if (value === null) return false;
   if (value.includes("@")) return false; // e-mail address
   const normalised = normalise(value);
   return !SENSITIVE_PATTERNS.some((pattern) => pattern.test(normalised));

@@ -75,6 +75,32 @@ describe("sanitizeUrl", () => {
     }
   });
 
+  it("fails closed on values that are still encoded after decoding", () => {
+    // %2540 decodes to %40, i.e. a hidden "@"
+    expect(sanitizeUrl("/ebd/?ebd=max%2540example.com")).toBe("/ebd/");
+    // a malformed escape cannot be decoded
+    expect(sanitizeUrl("/ebd/?ebd=abc%25zz")).toBe("/ebd/");
+    expect(sanitizeUrl("/ebd/?ebd=abc%zz")).toBe("/ebd/");
+    // MaLo-ID encoded twice and four times (one round more than is decoded)
+    const malo = "51238696781";
+    const encode = (v: string) =>
+      [...v].map((c) => `%${c.charCodeAt(0).toString(16)}`).join("");
+    const twice = encode(malo).replace(/%/g, "%25");
+    expect(sanitizeUrl(`/ebd/?ebd=${twice}`)).toBe("/ebd/");
+    let fourTimes = encode(malo);
+    for (let i = 0; i < 3; i++) fourTimes = fourTimes.replace(/%/g, "%25");
+    expect(sanitizeUrl(`/ebd/?ebd=${fourTimes}`)).toBe("/ebd/");
+  });
+
+  it("still keeps normal values with spaces or umlauts", () => {
+    expect(sanitizeUrl("/ebd/?chapter=WiM+Strom")).toBe(
+      "/ebd/?chapter=WiM+Strom",
+    );
+    expect(sanitizeUrl("/ebd/?rolle=%C3%9CNB&chapter=GeLi%20Gas")).toBe(
+      "/ebd/?rolle=%C3%9CNB&chapter=GeLi+Gas",
+    );
+  });
+
   it("keeps the real values of the allowlisted parameters", () => {
     const url =
       "/ebd/?formatversion=FV2604&ebd=E_0453&rolle=LF%2CNB%2CMSB&chapter=GPKE%2CWiM+Strom";
