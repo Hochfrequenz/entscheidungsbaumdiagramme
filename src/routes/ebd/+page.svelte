@@ -425,7 +425,9 @@
 
   <div class="flex-1 flex flex-col bg-secondary p-4">
     {#if isLookupActive(lookup)}
-      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+      <div
+        class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 max-xl:pb-4"
+      >
         <span
           class="inline-flex items-center gap-1 bg-white text-gray-800 text-sm pl-3 pr-1 py-0.5 rounded-full ring-1 ring-black/10"
           data-testid="pruefi-chip"
@@ -434,7 +436,7 @@
           <button
             type="button"
             aria-label="Filter Prüfidentifikator entfernen"
-            class="w-6 h-6 rounded-full text-gray-600 hover:bg-gray-100 transition-all duration-300 ease-in-out"
+            class="w-6 h-6 rounded-full text-gray-600 hover:bg-gray-100 transition-all duration-300 ease-in-out max-xl:relative max-xl:shrink-0 max-xl:before:absolute max-xl:before:-inset-2"
             on:click={handlePruefiRemove}
           >
             ×
@@ -443,19 +445,22 @@
       </div>
     {/if}
     {#if pruefidentifikatoren.length > 0 || showProzesse}
-      <div class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+      <!-- below xl: rows 16 px apart, the 40 px hit areas of the 24 px links just touch -->
+      <div
+        class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 pb-3 max-xl:gap-y-4"
+      >
         {#if pruefidentifikatoren.length > 0}
           <span class="text-sm text-gray-700">
             Prüfidentifikatoren (AHB-Tabellen):
           </span>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-2 max-xl:gap-y-4">
             {#each pruefidentifikatoren as entry}
               <a
                 href={ahbUrl(entry.format_version, entry.pruefidentifikator)}
                 target="_blank"
                 rel="noopener noreferrer"
                 title="AHB {entry.pruefidentifikator} in AHB-Tabellen öffnen"
-                class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+                class="bg-ahb_tone text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-2"
               >
                 {entry.pruefidentifikator}
               </a>
@@ -469,7 +474,7 @@
             rel="noopener noreferrer"
             title="Prozesse mit diesem EBD in MaKo-Prozesse anzeigen"
             data-testid="prozesse-link"
-            class="ml-auto bg-mako_primary text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out"
+            class="ml-auto bg-mako_primary text-white text-sm px-2 py-0.5 rounded-full ring-1 ring-black/5 hover:ring-black/10 transition-all duration-300 ease-in-out max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-2"
           >
             Prozesse
           </a>

@@ -400,11 +400,11 @@
     </div>
   {:else if svgContent}
     <div
-      class="absolute top-4 right-4 z-10 flex flex-col gap-1 bg-white/90 rounded-lg shadow-lg p-1"
+      class="absolute top-4 right-4 z-10 flex flex-col gap-1 bg-white/90 rounded-lg shadow-lg p-1 max-xl:gap-0 max-xl:p-0"
     >
       <button
         on:click={zoomIn}
-        class="w-9 h-9 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xl font-bold"
+        class="w-9 h-9 max-xl:w-10 max-xl:h-10 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xl font-bold"
         title="Vergrößern"
         aria-label="Vergrößern"
       >
@@ -412,7 +412,7 @@
       </button>
       <button
         on:click={zoomOut}
-        class="w-9 h-9 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xl font-bold"
+        class="w-9 h-9 max-xl:w-10 max-xl:h-10 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xl font-bold"
         title="Verkleinern"
         aria-label="Verkleinern"
       >
@@ -421,7 +421,7 @@
       <div class="h-px bg-gray-200 mx-1"></div>
       <button
         on:click={resetZoom}
-        class="w-9 h-9 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xs font-medium"
+        class="w-9 h-9 max-xl:w-10 max-xl:h-10 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xs font-medium"
         title="Zurücksetzen"
         aria-label="Zoom zurücksetzen"
       >
@@ -494,7 +494,7 @@
           {/if}
           <button
             type="button"
-            class="ml-auto w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-700"
+            class="ml-auto w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-700 max-xl:relative max-xl:before:absolute max-xl:before:-inset-2"
             title="Hervorhebung aufheben"
             aria-label="Hervorhebung aufheben"
             on:click={clearViaChip}
