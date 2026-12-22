@@ -3,6 +3,7 @@
 import logging
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from efoli import EdifactFormatVersion
@@ -12,9 +13,16 @@ from rebdhuhn.outcomes import explain_outcomes
 
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.outcomes import explain
-from ebd_mcp.responses import ExplainResponse, GetEbdResponse, ResultCodeResponse, SearchResponse, ToolError
+from ebd_mcp.responses import (
+    EbdListResponse,
+    ExplainResponse,
+    GetEbdResponse,
+    ResultCodeResponse,
+    SearchResponse,
+    ToolError,
+)
 from ebd_mcp.store import EbdStore
-from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, search_ebds
+from ebd_mcp.tools import explain_ebd_outcomes, get_ebd, get_result_code, list_ebds, search_ebds
 
 _TODAY = date(2026, 12, 1)
 _FV = EdifactFormatVersion.FV2610
@@ -129,6 +137,118 @@ def test_same_question_hint_on_real_data(real_store: EbdStore) -> None:
     assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in resp.hints
 
 
+@pytest.mark.parametrize(
+    ("ebd_code", "steps"),
+    [
+        pytest.param("E_0622", "410, 620, 800", id="comma"),
+        pytest.param("E_0504", "15, 27", id="commas-inside"),
+        pytest.param("E_0406", "515, 700", id="question-mark-vs-colon"),
+        pytest.param("E_0407", "515, 700", id="question-mark-vs-colon-0407"),
+        pytest.param("E_0608", "40, 520", id="spaces-at-quotes"),
+    ],
+)
+@pytest.mark.parametrize("fv", [EdifactFormatVersion.FV2510, EdifactFormatVersion.FV2604, _FV])
+def test_same_question_ignores_punctuation_on_real_data(
+    real_store: EbdStore, fv: EdifactFormatVersion, ebd_code: str, steps: str
+) -> None:
+    resp = get_ebd(real_store, _TODAY, ebd_code, fv, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    assert f"Same question at steps {steps}{_SAME_QUESTION}" in resp.hints
+
+
+def test_same_question_keeps_comparison_signs_apart_on_real_data(real_store: EbdStore) -> None:
+    """E_0406: 491 'Leistung < 0?' / 492 'Leistung = 0?' and 735 '≥ 2.500 Stunden' / 755 '< 2.500 Stunden'."""
+    resp = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
+    assert isinstance(resp, GetEbdResponse)
+    prefix = "Same question at steps "
+    groups = [
+        set(h.removeprefix(prefix).split(_SAME_QUESTION)[0].split(", ")) for h in resp.hints if h.startswith(prefix)
+    ]
+    assert groups
+    for pair in ({"491", "492"}, {"735", "755"}):
+        assert not any(pair <= group for group in groups), pair
+
+
+_ASSUME_VIEWS: tuple[Literal["summary", "questions"], ...] = ("summary", "questions")
+_CONTRADICTION_22_28 = (
+    "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently (22=ja, 28=nein)."
+)
+
+
+def test_contradicting_assumptions_on_real_data(real_store: EbdStore) -> None:
+    """Issue #796: 22 and 28 of E_0622 ask the same question; 22=ja/28=nein is reported, 22=ja/28=ja is not."""
+    contradicting = {"22": True, "28": False}
+    for view in _ASSUME_VIEWS:
+        resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view=view, assume=contradicting)
+        assert isinstance(resp, GetEbdResponse)
+        assert _CONTRADICTION_22_28 in resp.hints, view
+    explained = explain_ebd_outcomes(real_store, _TODAY, "E_0622", ["A04"], contradicting, _FV)
+    assert isinstance(explained, ExplainResponse)
+    assert _CONTRADICTION_22_28 in explained.hints
+    alike = {"22": True, "28": True}
+    for view in _ASSUME_VIEWS:
+        resp = get_ebd(real_store, _TODAY, "E_0622", _FV, view=view, assume=alike)
+        assert isinstance(resp, GetEbdResponse)
+        assert not any(h.startswith("Contradicting assumptions") for h in resp.hints), view
+        assert not any(h.startswith("Same question at steps 22, 28") for h in resp.hints), view
+    explained = explain_ebd_outcomes(real_store, _TODAY, "E_0622", ["A04"], alike, _FV)
+    assert isinstance(explained, ExplainResponse)
+    assert not any(h.startswith("Contradicting assumptions") for h in explained.hints)
+
+
+def test_pruefidentifikatoren_null_vs_empty_on_real_data(real_store: EbdStore) -> None:
+    """Issue 797: null = FV has no PID mapping (plus hint), [] = mapping exists but EBD has no PID."""
+    old = get_ebd(real_store, _TODAY, "E_0622", EdifactFormatVersion.FV2504)
+    assert isinstance(old, GetEbdResponse)
+    assert old.pruefidentifikatoren is None
+    assert any("first format version with a Prüfidentifikator mapping is FV2510" in h for h in old.hints)
+    with_pids = get_ebd(real_store, _TODAY, "E_0622", _FV)
+    assert isinstance(with_pids, GetEbdResponse)
+    assert with_pids.pruefidentifikatoren == ["55003", "55080"]
+    without = get_ebd(real_store, _TODAY, "E_0005", _FV)
+    assert isinstance(without, GetEbdResponse)
+    assert without.pruefidentifikatoren == []
+
+
+def _search_codes(store: EbdStore, query: str) -> set[str]:
+    resp = search_ebds(store, _TODAY, query, _FV, limit=100)
+    assert isinstance(resp, SearchResponse)
+    return {hit.brief.ebd_code for hit in resp.hits}
+
+
+def test_inflected_search_words_on_real_data(real_store: EbdStore) -> None:
+    """Issue #806: plural/genitive search words find the EBDs with the base form."""
+    assert _search_codes(real_store, "Kündigungen") == {"E_0200", "E_0607", "E_0614", "E_2000", "E_3001"}
+    assert _search_codes(real_store, "Marktlokationen Anmeldungen") == {
+        "E_0510",
+        "E_0511",
+        "E_0513",
+        "E_0514",
+        "E_0607",
+        "E_0608",
+        "E_0615",
+        "E_0622",
+    }
+    assert _search_codes(real_store, "Zählers") == {"E_0523", "E_0594"}
+
+
+def test_shorter_ending_fallback_on_real_data(real_store: EbdStore) -> None:
+    """'Kunden' -> 'kund' (-en) is too short, 'kunde' (-n) is used; 'Werten' likewise finds 'Werte'."""
+    kunden = _search_codes(real_store, "Kunden")
+    assert "E_0286" in kunden  # only contains "Kunde"
+    werten = _search_codes(real_store, "Werten")
+    assert {"E_0406", "E_0407", "E_0456", "E_0526", "E_0527", "E_0533"} <= werten  # only contain "Werte"
+
+
+def test_inflected_search_words_negatives_on_real_data(real_store: EbdStore) -> None:
+    """Issue #806: no 'er' ending, so 'Zähler(s/n)' finds no EBD that only has 'Zählpunkt'; 'Status' is unchanged."""
+    zaehlpunkt = _search_codes(real_store, "Zählpunkt")
+    assert zaehlpunkt
+    for query in ("Zähler", "Zählers", "Zählern"):
+        assert not (_search_codes(real_store, query) & zaehlpunkt - {"E_0523", "E_0594"}), query
+    assert _search_codes(real_store, "Status") == {"E_0053", "E_0059", "E_0075", "E_0218"}
+
+
 def test_feeder_example_on_real_data(real_store: EbdStore) -> None:
     """The example of the tool descriptions: a feeder (step 10 = Nein), additionally an EEG plant (405/605/805)."""
     feeder = get_ebd(real_store, _TODAY, "E_0622", _FV, assume={"10": False})
@@ -164,3 +284,51 @@ def test_questions_view_is_small_on_real_data(real_store: EbdStore, real_data_di
     result = get_ebd(real_store, _TODAY, "E_0406", _FV, view="questions")
     assert isinstance(result, GetEbdResponse)
     assert len(result.model_dump_json().encode("utf-8")) < 0.5 * size
+
+
+def test_real_list_ebds_role_that_is_no_abbreviation_names_the_roles(real_store: EbdStore) -> None:
+    resp = list_ebds(real_store, _TODAY, role="Netzbetreiber")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, BKV, BTR, ESA, LF, MGV, MSB, N/A, NB, ÜNB." in (
+        resp.hints
+    )
+    matching = list_ebds(real_store, _TODAY, role="NB")
+    assert isinstance(matching, EbdListResponse)
+    assert matching.total > 0
+    assert not any(h.startswith("No EBD of") for h in matching.hints)
+
+
+def test_real_list_ebds_unknown_chapter_names_the_chapters(real_store: EbdStore) -> None:
+    resp = list_ebds(real_store, _TODAY, chapter="Foo")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    hint = next(h for h in resp.hints if h.startswith("No EBD of FV2610 has a chapter containing 'Foo'; chapters: "))
+    assert "GPKE" in hint
+    assert "MaBiS" in hint
+
+
+def test_real_search_with_role_that_excludes_everything_hints_at_the_roles(real_store: EbdStore) -> None:
+    resp = search_ebds(real_store, _TODAY, "Anmeldung", role="Lieferant")
+    assert isinstance(resp, SearchResponse)
+    assert resp.total == 0
+    assert any(h.startswith("No EBD of FV2610 has role 'Lieferant'; roles: BIKO, BKV") for h in resp.hints)
+    assert not any("fewer or shorter words" in h for h in resp.hints)
+    nothing_found = search_ebds(real_store, _TODAY, "xyzzyunknown", role="NB")
+    assert isinstance(nothing_found, SearchResponse)
+    assert any("fewer or shorter words" in h for h in nothing_found.hints)
+
+
+def test_real_get_ebd_step_without_step_number(real_store: EbdStore) -> None:
+    resp = get_ebd(real_store, _TODAY, "E_0622", view="step")
+    assert isinstance(resp, ToolError)
+    assert resp.hints == ["Use view='questions' (compact) or view='full' to see the step numbers."]
+
+
+@pytest.mark.parametrize("view", ["summary", "questions", "full"])
+def test_real_get_ebd_without_table_says_so_once(
+    real_store: EbdStore, view: Literal["summary", "questions", "full"]
+) -> None:
+    resp = get_ebd(real_store, _TODAY, "E_3005", view=view)
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.hints.count("This EBD has no decision table, see remark.") == 1

@@ -3,6 +3,12 @@ export default {
   content: ["./src/**/*.{html,js,svelte,ts}"],
   theme: {
     extend: {
+      screens: {
+        // Width from which the header has room for the word "MCP" (measured in Chromium with Roboto loaded).
+        mcpword: "1880px",
+        // Width from which Export SVG, Export PUML and Abmelden show their words.
+        hdrwords: "1680px",
+      },
       colors: {
         primary: "#8ba2d7",
         secondary: "#c2cee9",
@@ -17,6 +23,7 @@ export default {
         fristenkalender_primary: "#abdcd3",
         fristenkalender_secondary: "#D4EDE8",
         fristenkalender_tone: "#73B2A5",
+        mako_primary: "#aca3e1",
         weichesschwarz: "#25241D",
       },
     },

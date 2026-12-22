@@ -20,9 +20,14 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 1
 
+      # SvelteKit 3 types asset() against the files under static/, so the icons from the company
+      # stylesheet must be there for svelte-check. The large static/ebd submodule is not needed.
+      - name: Check out the company stylesheet
+        run: git submodule update --init --depth 1 static/companystylesheet
+
       - uses: actions/setup-node@v7
         with:
-          node-version: "20.19"
+          node-version: "22"
           cache: "npm"
 
       - name: Update lock file to keep package.json and package-lock.json in sync

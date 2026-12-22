@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import type { EbdNameExtended } from "$lib/types/metadata";
+  import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
   export let ebds: EbdNameExtended[] = [];
   export let disabled: boolean = false;
@@ -162,9 +162,9 @@
         >
           <span>{ebd.ebd_name}</span>
           {#if ebd.pruefidentifikatoren?.length}
-            <span class="text-xs text-slate-400 ml-2"
-              >PID: {ebd.pruefidentifikatoren.join(", ")}</span
-            >
+            <span class="text-xs text-slate-400 ml-2">
+              PID: {ebd.pruefidentifikatoren.join(", ")}
+            </span>
           {/if}
         </button>
       {/each}

@@ -39,10 +39,10 @@ coverage = [
     {include-group = "tests"},
 ]
 linting = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 type_check = [
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     {include-group = "tests"},
 ]
 dev = [

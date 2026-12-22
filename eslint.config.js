@@ -48,7 +48,13 @@ export default [
         HTMLSelectElement: "readonly",
         MouseEvent: "readonly",
         WheelEvent: "readonly",
+        PointerEvent: "readonly",
+        FocusEvent: "readonly",
+        Node: "readonly",
+        HTMLButtonElement: "readonly",
         navigator: "readonly",
+        Document: "readonly",
+        Storage: "readonly",
         // Node.js globals
         process: "readonly",
       },

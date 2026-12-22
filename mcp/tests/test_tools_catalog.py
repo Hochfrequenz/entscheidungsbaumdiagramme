@@ -1,6 +1,6 @@
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from efoli import EdifactFormatVersion
@@ -93,6 +93,28 @@ def test_pid_fv_without_mapping(store: EbdStore) -> None:
     assert "no Prüfidentifikator mapping" in resp.message
     assert "FV2304" in resp.message
     assert "first format version with a Prüfidentifikator mapping is FV2610" in " ".join(resp.hints)
+
+
+def test_get_ebd_summary_pids_of_ebd(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", "FV2610")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren == ["55003", "55080"]
+
+
+def test_get_ebd_summary_fv_with_mapping_but_ebd_without_pids_is_empty_list(store: EbdStore) -> None:
+    """The FV has a mapping, this EBD is just not referenced: [] (not null)."""
+    resp = tools.get_ebd(store, TODAY, "E_2000", "FV2610")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren == []
+    assert not any("mapping" in h for h in resp.hints)
+
+
+def test_get_ebd_summary_fv_without_mapping_is_null_with_hint(store: EbdStore) -> None:
+    """The FV has no mapping at all: unknown (null), not 'no PID' ([])."""
+    resp = tools.get_ebd(store, TODAY, "E_0305", "FV2304")
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.pruefidentifikatoren is None
+    assert "The first format version with a Prüfidentifikator mapping is FV2610." in resp.hints
 
 
 def test_get_ebd_summary(store: EbdStore, fixture_data_dir: Path) -> None:
@@ -230,6 +252,108 @@ def test_get_ebd_questions_same_question_hint(store: EbdStore) -> None:
     hints = _get(store, view="questions").hints
     assert f"Same question at steps 405, 605, 805{_SAME_QUESTION}" in hints
     assert f"Same question at steps 406, 610, 806{_SAME_QUESTION}" in hints
+    # 410 says 'Kalendermonats, 00:00 Uhr', 620/800 'Kalendermonats 00:00 Uhr'
+    assert f"Same question at steps 410, 620, 800{_SAME_QUESTION}" in hints
+    assert f"Same question at steps 22, 28{_SAME_QUESTION}" in hints
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            "Ist das Datum der 1. eines Kalendermonats, 00:00 Uhr?",
+            "Ist das Datum der 1. eines Kalendermonats 00:00 Uhr?",
+            id="comma",
+        ),
+        pytest.param(
+            "Wurde ein, für die Rechnung gültiges, Preisblatt versendet?",
+            "Wurde ein für die Rechnung gültiges Preisblatt versendet?",
+            id="commas-inside",
+        ),
+        pytest.param(
+            "… abgerechnet werden?\nHinweis:", "… abgerechnet werden:\nHinweis: ", id="question-mark-vs-colon"
+        ),
+        pytest.param(
+            "Liegt eine Anmeldung vor; ist sie gültig!", "Liegt eine Anmeldung vor ist sie gültig.", id="others"
+        ),
+        pytest.param(
+            'dem " Modell 2 zur Zuordnung " zugeordnet', 'dem "Modell 2 zur Zuordnung" zugeordnet', id="ascii"
+        ),
+        pytest.param("die „ ruhende Marktlokation “ (SG5)", "die „ruhende Marktlokation“ (SG5)", id="german-quotes"),
+        pytest.param("die ” ruhende ” Lokation", "die ”ruhende” Lokation", id="right-quotes"),
+        pytest.param("Nicht-EEG-/- KWKG", "nicht-eeg-/-KWKG", id="dash-slash-and-case"),
+    ],
+)
+def test_same_question_key_ignores_punctuation_and_spaces_at_quotes(first: str, second: str) -> None:
+    assert tools._same_question_key(first) == tools._same_question_key(second)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param("Ist die angegebene Leistung < 0?", "Ist die angegebene Leistung = 0?", id="less-than-vs-equals"),
+        pytest.param(
+            "Benutzungsstundendauer ≥ 2.500 Stunden pro Jahr?",
+            "Benutzungsstundendauer < 2.500 Stunden pro Jahr?",
+            id="at-least-vs-less-than",
+        ),
+        pytest.param("Ist die Leistung > 0?", "Ist die Leistung ≤ 0?", id="greater-vs-at-most"),
+        pytest.param("Ist die Marktlokation ruhend?", "Ist die Messlokation ruhend?", id="other-word"),
+        pytest.param("Ist der Wert 1,5 kW?", "Ist der Wert 15 kW?", id="decimal-comma"),
+        pytest.param(
+            "Ist Marktlokation,Messlokation gesetzt?",
+            "Ist MarktlokationMesslokation gesetzt?",
+            id="comma-between-words",
+        ),
+        pytest.param("Ist das Wort „Zitat“ gesetzt?", "Ist das Wort Zitat gesetzt?", id="quotes-kept"),
+    ],
+)
+def test_same_question_key_keeps_comparison_signs_and_words(first: str, second: str) -> None:
+    assert tools._same_question_key(first) != tools._same_question_key(second)
+
+
+_CONTRADICTION = "Contradicting assumptions: steps 22, 28 ask the same question but are assumed differently"
+
+
+def test_contradiction_hint_in_step_unreachable_error(store: EbdStore) -> None:
+    resp = tools.get_ebd(
+        store, TODAY, "E_0622", "FV2610", view="step", step_number="50", assume={"10": False, "22": True, "28": False}
+    )
+    assert isinstance(resp, ToolError)
+    assert resp.error == "step_unreachable"
+    assert f"{_CONTRADICTION} (22=ja, 28=nein)." in resp.hints
+
+
+@pytest.mark.parametrize(
+    ("view", "step_number"), [("summary", None), ("questions", None), ("full", None), ("step", "10")]
+)
+def test_contradicting_assumptions_for_the_same_question_get_a_hint(
+    store: EbdStore, view: str, step_number: str | None
+) -> None:
+    """22 and 28 ask the same question: assuming them differently is a contradiction, but no error."""
+    resp = _get(store, view=view, step_number=step_number, assume={"22": True, "28": False})
+    assert f"{_CONTRADICTION} (22=ja, 28=nein)." in resp.hints
+    alike = _get(store, view=view, step_number=step_number, assume={"22": True, "28": True})
+    assert not any(h.startswith("Contradicting assumptions") for h in alike.hints)
+
+
+def test_contradiction_hint_names_only_the_assumed_steps_of_a_group(store: EbdStore) -> None:
+    resp = _get(store, assume={"10": False, "405": True, "805": False})
+    assert (
+        "Contradicting assumptions: steps 405, 605, 805 ask the same question but are assumed differently "
+        "(405=ja, 805=nein)."
+    ) in resp.hints
+
+
+def test_same_question_hint_stays_unless_all_steps_are_assumed_alike(store: EbdStore) -> None:
+    eeg_hint = f"Same question at steps 405, 605, 805{_SAME_QUESTION}"
+    partly = _get(store, view="questions", assume={"10": False, "405": False, "605": False})
+    assert eeg_hint in partly.hints
+    differently = _get(store, view="questions", assume={"10": False, "405": False, "605": True, "805": False})
+    assert eeg_hint in differently.hints
+    assert any(h.startswith("Contradicting assumptions: steps 405, 605, 805") for h in differently.hints)
+    alike = _get(store, view="questions", assume=_EEG_FEEDER)
+    assert eeg_hint not in alike.hints
 
 
 def test_get_ebd_questions_with_assume(store: EbdStore) -> None:
@@ -402,3 +526,93 @@ def test_search_ebds_limit_is_capped(store: EbdStore) -> None:
     resp = tools.search_ebds(store, TODAY, "Anmeldung", "FV2610", limit=1000)
     assert isinstance(resp, SearchResponse)
     assert any("limit" in h and "100" in h for h in resp.hints)
+
+
+_NO_TABLE_HINT = "This EBD has no decision table, see remark."
+
+
+def test_list_ebds_unknown_role_names_the_existing_roles(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="Netzbetreiber")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, LF, N/A, NB." in resp.hints
+
+
+def test_list_ebds_unknown_chapter_names_the_existing_chapters(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", chapter="Foo")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    hint = next(h for h in resp.hints if "chapter" in h)
+    assert hint.startswith("No EBD of FV2610 has a chapter containing 'Foo'; chapters: ")
+    assert "GPKE" in hint
+    assert hint.endswith(".")
+
+
+def test_filter_hint_shows_the_compared_value(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role=" Netzbetreiber ")
+    assert isinstance(resp, EbdListResponse)
+    assert "No EBD of FV2610 has role 'Netzbetreiber'; roles: BIKO, LF, N/A, NB." in resp.hints
+
+
+def test_list_ebds_matching_filters_get_no_filter_hint(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="nb", chapter="gpke")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total > 0
+    assert not any(h.startswith("No EBD") for h in resp.hints)
+
+
+def test_list_ebds_combination_of_filters_without_match_gets_a_short_hint(store: EbdStore) -> None:
+    resp = tools.list_ebds(store, TODAY, format_version="FV2610", role="N/A", chapter="gpke")
+    assert isinstance(resp, EbdListResponse)
+    assert resp.total == 0
+    assert resp.hints == [
+        "No EBD of FV2610 has both a chapter containing 'gpke' and role 'N/A'; each filter alone matches some EBDs."
+    ]
+
+
+def test_search_ebds_role_excluding_everything_shows_the_filter_hint_only(store: EbdStore) -> None:
+    resp = tools.search_ebds(store, TODAY, "Anmeldung", format_version="FV2610", role="Lieferant")
+    assert isinstance(resp, SearchResponse)
+    assert resp.total == 0
+    assert "No EBD of FV2610 has role 'Lieferant'; roles: BIKO, LF, N/A, NB." in resp.hints
+    assert not any("fewer or shorter words" in h for h in resp.hints)
+
+
+def test_search_ebds_matching_filter_without_word_match_keeps_the_word_hint(store: EbdStore) -> None:
+    resp = tools.search_ebds(store, TODAY, "xyzzyunknown", format_version="FV2610", role="NB")
+    assert isinstance(resp, SearchResponse)
+    assert resp.total == 0
+    assert any("fewer or shorter words" in h for h in resp.hints)
+    assert not any("has role" in h for h in resp.hints)
+
+
+def test_get_ebd_step_without_step_number_points_to_views_that_show_the_numbers(store: EbdStore) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view="step")
+    assert isinstance(resp, ToolError)
+    assert resp.hints == ["Use view='questions' (compact) or view='full' to see the step numbers."]
+
+
+@pytest.mark.parametrize("view", ["summary", "questions", "full"])
+def test_get_ebd_without_table_says_so_once_in_every_view(
+    store: EbdStore, view: Literal["summary", "questions", "full"]
+) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_2000", view=view)
+    assert isinstance(resp, GetEbdResponse)
+    assert resp.hints.count(_NO_TABLE_HINT) == 1
+
+
+@pytest.mark.parametrize("step_number", [None, "", "10"])
+def test_get_ebd_without_table_step_view_is_no_table_error(store: EbdStore, step_number: str | None) -> None:
+    """Without a table there are no step numbers: no missing_step_number/unknown_step with empty candidates."""
+    resp = tools.get_ebd(store, TODAY, "E_2000", view="step", step_number=step_number)
+    assert isinstance(resp, ToolError)
+    assert resp.error == "no_table"
+    assert resp.message.startswith("E_2000 (FV2610) has no decision table and therefore no steps.")
+    assert resp.candidates == []
+
+
+@pytest.mark.parametrize("view", ["summary", "questions", "full"])
+def test_get_ebd_with_table_has_no_table_hint(store: EbdStore, view: Literal["summary", "questions", "full"]) -> None:
+    resp = tools.get_ebd(store, TODAY, "E_0622", view=view)
+    assert isinstance(resp, GetEbdResponse)
+    assert _NO_TABLE_HINT not in resp.hints

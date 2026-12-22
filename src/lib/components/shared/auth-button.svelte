@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { IconLogout } from "$lib/components";
+  import { IconLogout } from "#lib/components/index.ts";
   import auth from "$src/auth/authService";
   import { isAuthenticated } from "$src/store";
 
@@ -37,12 +37,21 @@
         {background}
         {textColor}
         text-[16px]
+        justify-center
+        h-12
+        shrink-0
         py-3
-        px-5
+        w-12
+        px-0
+        hdrwords:w-auto
+        hdrwords:px-5
         ring-1
         ring-black/5"
+      aria-label="Abmelden"
+      title="Abmelden"
     >
-      Ausloggen <IconLogout />
+      <span class="hidden hdrwords:inline">Abmelden</span>
+      <IconLogout />
     </button>
   {/if}
 </div>

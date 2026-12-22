@@ -146,9 +146,9 @@
         <option value="" class="hidden"> </option>
         {#each availableChapters as chapter}
           {#if !selectedChapters.has(chapter)}
-            <option value={chapter} class="bg-primary" title={chapter}
-              >{getChapterName(chapter)}</option
-            >
+            <option value={chapter} class="bg-primary" title={chapter}>
+              {getChapterName(chapter)}
+            </option>
           {/if}
         {/each}
       </select>

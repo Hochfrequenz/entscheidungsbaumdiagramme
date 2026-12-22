@@ -11,6 +11,10 @@ declare global {
     __APP_CONFIG__?: {
       auth0Domain?: string;
       auth0ClientId?: string;
+      // Umami website id (a UUID) from APP_UMAMI_WEBSITE_ID. Runtime only, no build-time
+      // fallback: empty, missing or not a UUID means no tracker, no footer link and no
+      // /reichweitenmessung/ page (see getUmamiWebsiteId in src/lib/analytics.ts).
+      umamiWebsiteId?: string;
     };
   }
 }

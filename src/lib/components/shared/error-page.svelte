@@ -1,5 +1,5 @@
 <script lang="ts">
-  import IconPlant from "$lib/components/shared/icon-plant.svelte";
+  import IconPlant from "#lib/components/shared/icon-plant.svelte";
 
   export let formatVersion: string; // e.g. 'FV2410'
   export let ebdCode: string; // e.g. 'E_0404'
@@ -33,23 +33,28 @@
           Tabellen aus den Dokumenten des BDEW sein, sowie Prüflogiken, welche
           <span
             title="und damit keine Bäume oder DAGs, sondern zyklische Graphen sind."
-            >Schleifen enthalten</span
-          >. Falls du ein EBD nicht finden konntest oder fehlerhafte
+          >
+            Schleifen enthalten
+          </span>. Falls du ein EBD nicht finden konntest oder fehlerhafte
           Prüfschritte entdeckt hast, arbeite gemeinsam mit uns an einer Lösung
           und trage zur Verbesserung unserer Backends
           <a
             href="https://github.com/Hochfrequenz/ebdamame/"
             target="_blank"
             rel="noopener noreferrer"
-            class="hover:underline text-primary font-medium mx-1">ebdamame</a
+            class="hover:underline text-primary font-medium mx-1"
           >
+            ebdamame
+          </a>
           und
           <a
             href="https://github.com/Hochfrequenz/rebdhuhn/"
             target="_blank"
             rel="noopener noreferrer"
-            class="hover:underline text-primary font-medium mx-1">rebdhuhn</a
+            class="hover:underline text-primary font-medium mx-1"
           >
+            rebdhuhn
+          </a>
           bei.
         </p>
         <p>
@@ -60,16 +65,19 @@
             href="https://www.hochfrequenz.de/impressum/"
             target="_blank"
             rel="noopener noreferrer"
-            class="hover:underline text-primary font-medium mx-1">Impressum</a
+            class="hover:underline text-primary font-medium mx-1"
           >
+            Impressum
+          </a>
           und wir helfen dir beim Einstieg. Unterstütze uns auch gerne bei weiteren
           <a
             href="https://github.com/Hochfrequenz/"
             target="_blank"
             rel="noopener noreferrer"
             class="hover:underline text-primary font-medium mx-1"
-            >Open-Source-Projekten</a
           >
+            Open-Source-Projekten
+          </a>
           von Hochfrequenz.
         </p>
       </span>

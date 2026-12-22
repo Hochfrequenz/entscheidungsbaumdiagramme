@@ -31,7 +31,7 @@ from fastmcp.exceptions import ToolError as FastMcpToolError
 from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
-from mcp.types import CallToolRequestParams, TextContent, ToolAnnotations
+from mcp.types import CallToolRequestParams, Icon, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field, StrictBool
 from starlette.applications import Starlette
 from starlette.middleware import Middleware as AsgiMiddleware
@@ -39,8 +39,9 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from ebd_mcp import tools
+from ebd_mcp import links, tools
 from ebd_mcp.auth import build_auth
+from ebd_mcp.family import not_here, reference, web_url
 from ebd_mcp.format_versions import today_berlin
 from ebd_mcp.responses import (
     PRUEFIDENTIFIKATOR_INPUT,
@@ -81,21 +82,30 @@ TOOL_NAMES: frozenset[str] = frozenset(
 # closed data set
 _READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 
+_AHB_REF = reference("ahb-tabellen")
+_WEB_URL = web_url("ebd")  # always the prod URL, also on stage
+_ICON = Icon(src=f"{_WEB_URL}/favicon/android-chrome-192x192.png", mime_type="image/png", sizes=["192x192"])
+
 _INSTRUCTIONS = (
-    "Entscheidungsbaumdiagramme (EBD) des BDEW, maschinenlesbar, nur lesend. "
-    "Einstieg: Prüfidentifikator bekannt → find_ebds_by_pruefidentifikator; sonst search_ebds oder list_ebds. "
-    "Rollen: get_ebd = der Baum (view=summary Überblick, view=questions Prüffragen als Einstieg für Annahmen, "
-    "mit assume gefiltert); explain_ebd_outcomes = gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes "
-    "(result_codes Pflicht); get_result_code = alle Wege zu einem Code (z.B. A04). "
-    "Annahmen (assume) nur für feststehende Rahmenbedingungen, nie für nachrichtenabhängige Prüfungen. "
-    "Ohne format_version gilt die heute (Europe/Berlin) gültige FV ('current'), nicht die neueste; "
-    "jede Antwort nennt die verwendete FV und die Quelle."
+    "Entscheidungsbaumdiagramme (EBD) of the BDEW, machine-readable, read-only. "
+    "Entry point: Prüfidentifikator known → find_ebds_by_pruefidentifikator; otherwise search_ebds or list_ebds. "
+    "Tools: get_ebd = der Baum (view=summary overview, view=questions Prüffragen as the entry point for assumptions, "
+    "filtered with assume); explain_ebd_outcomes = targeted what-if question about specific Ergebnis-Codes "
+    "(result_codes required); get_result_code = all routes to a code (e.g. A04). "
+    "Assumptions (assume) only for fixed framework conditions, never for checks that depend on the message. "
+    + not_here((("content of a Prüfidentifikator (segments, codes)", "ahb-tabellen"),))
+    + " Without format_version, the FV in force today (Europe/Berlin) applies ('current'), not the latest; "
+    "every answer names the FV used and the source."
 )
 
-# shared description snippets (German, concise)
+# shared description snippets (English prose, German domain terms kept, concise)
 _FV_RULE = (
-    " Ohne format_version gilt 'current' = die heute (Europe/Berlin) gültige FV, nicht die neueste;"
-    " die Antwort nennt die verwendete FV."
+    " Without format_version, 'current' applies = the FV in force today (Europe/Berlin), not the latest;"
+    " the answer names the FV used."
+)
+_CERTAIN_STEPS_HINT = (
+    "certain_steps: Schritte on every route to the code; answers = answers that can lead to the code from there "
+    "(one = fixed, both = either possible, [] = Schritt without a yes/no decision)."
 )
 # input limits; they end up in the JSON schema, so FastMCP rejects bad values before a tool runs
 _MAX_CODE_LENGTH = 10  # EBD code, result code, step number, format version (an ISO date has 10 characters)
@@ -108,12 +118,12 @@ _MAX_ASSUMPTIONS = 100
 
 # the assume rule, word for word the same in every assume parameter (get_ebd, explain_ebd_outcomes)
 _ASSUME_DESCRIPTION = (
-    "Angenommene Antworten je Entscheidungsschritt: Schrittnummer → true (Ja) / false (Nein). Nur feststehende "
-    "Rahmenbedingungen aus dem fachlichen Kontext annehmen (Art der Marktlokation, Rolle, Anlagentyp), nie "
-    "nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares beim Nutzer erfragen. "
-    'Beispiel E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = Nein) '
-    "→ Schritte 15-70 entfallen. Gleiche Prüffrage an mehreren Schritten (Hinweis in view=questions): wenn du dafür "
-    "eine Antwort annimmst, dann für alle diese Schritte."
+    "Assumed answers per Entscheidungsschritt: Schrittnummer → true (yes) / false (no). Assume only fixed framework "
+    "conditions from the business context (type of Marktlokation, Rolle, plant type), never checks that depend on "
+    "the message (Fristen, date, completeness); ask the user when unclear. "
+    'Example E_0622, Einspeiser: {"10": false} (Schritt 10 "verbrauchende oder ruhende Marktlokation?" = no) '
+    "→ Schritte 15-70 are dropped. Same Prüffrage in more than one Schritt (hint in view=questions): if you assume an "
+    "answer for it, then for all of these Schritte."
 )
 # StrictBool: FastMCP validates in lax mode, which would turn "yes", "true" or 1 into True
 AssumeParam = Annotated[
@@ -125,27 +135,28 @@ FormatVersionParam = Annotated[
     str | None,
     Field(
         description=(
-            "Formatversion: 'FVxxxx' (z.B. FV2610), 'current', 'latest' (neueste bekannte, ggf. noch nicht in Kraft) "
-            "oder ISO-Datum 'YYYY-MM-DD' (FV, die an dem Tag gilt). Default: current (heute gültige FV, nicht latest)."
+            "Formatversion: 'FVxxxx' (e.g. FV2610), 'current', 'latest' (latest known, possibly not yet in force) "
+            "or ISO date 'YYYY-MM-DD' (the FV in force on that day). Default: current (FV in "
+            "force today, not latest)."
         ),
         max_length=_MAX_CODE_LENGTH,
     ),
 ]
 EbdCodeParam = Annotated[
-    str, Field(description="EBD-Kennung, z.B. 'E_0622' (auch 'E0622', 'e 622').", max_length=_MAX_CODE_LENGTH)
+    str, Field(description="EBD-Kennung, e.g. 'E_0622' (also 'E0622', 'e 622').", max_length=_MAX_CODE_LENGTH)
 ]
 ChapterParam = Annotated[
     str | None,
     Field(
-        description="Filter Kapitel (Teilstring, ohne Groß-/Kleinschreibung), z.B. 'GPKE'.",
+        description="Filter Kapitel (substring, case-insensitive), e.g. 'GPKE'.",
         max_length=_MAX_FILTER_LENGTH,
     ),
 ]
 RoleParam = Annotated[
     str | None,
-    Field(description="Filter Rolle (exakt, ohne Groß-/Kleinschreibung), z.B. 'NB'.", max_length=_MAX_FILTER_LENGTH),
+    Field(description="Filter Rolle (exact, case-insensitive), e.g. 'NB'.", max_length=_MAX_FILTER_LENGTH),
 ]
-LimitParam = Annotated[int, Field(description="Maximale Anzahl Treffer (Default 20, max. 100).", ge=0, le=_MAX_LIMIT)]
+LimitParam = Annotated[int, Field(description="Maximum number of hits (default 20, max. 100).", ge=0, le=_MAX_LIMIT)]
 
 
 def _server_version() -> str:
@@ -208,7 +219,9 @@ def _health_response(store: EbdStore) -> JSONResponse:
 def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
     """The FastMCP server with all read-only EBD tools, auth (if configured) and ``GET /healthz``."""
     mcp = FastMCP(
-        name="EBD MCP",
+        name="ebd",
+        website_url=_WEB_URL,
+        icons=[_ICON],
         instructions=_INSTRUCTIONS,
         version=_server_version(),
         auth=build_auth(settings),
@@ -217,12 +230,14 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         mask_error_details=True,
     )
 
+    app_origin = links.app_origin(settings)
+
     @mcp.tool(
         name="list_format_versions",
         annotations=_READ_ONLY,
         description=(
-            "Alle bekannten Formatversionen (FV) mit valid_from; markiert 'current' (heute gültig, Europe/Berlin, "
-            "Default aller anderen Tools) und 'latest' (neueste bekannte)."
+            "All known Formatversionen (FV) with valid_from; marks 'current' (in force today, Europe/Berlin, "
+            "default of all other tools) and 'latest' (latest known)."
         ),
     )
     def list_format_versions() -> FormatVersionsResponse:
@@ -232,8 +247,8 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="list_ebds",
         annotations=_READ_ONLY,
         description=(
-            "EBDs einer FV kompakt auflisten (Kennung, Name, Kapitel, Abschnitt, Rolle, Schrittanzahl), "
-            "filterbar nach Kapitel und Rolle, paginiert (truncated/total)." + _FV_RULE
+            "List the EBDs of an FV compactly (Kennung, name, Kapitel, Abschnitt, Rolle, Schrittanzahl), "
+            "filterable by Kapitel and Rolle, paginated (truncated/total)." + _FV_RULE
         ),
     )
     def list_ebds(
@@ -241,7 +256,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         chapter: ChapterParam = None,
         role: RoleParam = None,
         limit: LimitParam = 20,
-        offset: Annotated[int, Field(description="Anzahl zu überspringender Einträge (Paginierung).", ge=0)] = 0,
+        offset: Annotated[int, Field(description="Number of entries to skip (pagination).", ge=0)] = 0,
     ) -> EbdListResponse:
         return _unwrap(tools.list_ebds(store, today_berlin(), format_version, chapter, role, limit, offset))
 
@@ -249,14 +264,13 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="find_ebds_by_pruefidentifikator",
         annotations=_READ_ONLY,
         description=(
-            "Alle EBDs zu einem Prüfidentifikator (PID, z.B. 55003) mit Kurz-Metadaten. Ohne PID-Zuordnung "
-            "→ search_ebds. Welche PID ein Prozess hat bzw. was eine PID enthält → ahb-tabellen MCP (get_ahb)."
-            + _FV_RULE
+            "All EBDs for a Prüfidentifikator (PID, e.g. 55003) with brief metadata. Without a PID mapping "
+            "→ search_ebds. Which PID a process has or what a PID contains → " + _AHB_REF + "." + _FV_RULE
         ),
     )
     def find_ebds_by_pruefidentifikator(
         pruefidentifikator: Annotated[
-            str, Field(description="Prüfidentifikator, 5-stellig, z.B. '55003'.", pattern=PRUEFIDENTIFIKATOR_INPUT)
+            str, Field(description="Prüfidentifikator, 5 digits, e.g. '55003'.", pattern=PRUEFIDENTIFIKATOR_INPUT)
         ],
         format_version: FormatVersionParam = None,
     ) -> PidResponse:
@@ -266,16 +280,19 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="search_ebds",
         annotations=_READ_ONLY,
         description=(
-            "Volltextsuche über Name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, Hinweise und "
-            "Mehrschritt-Anweisungen; alle Wörter müssen in einem EBD vorkommen. Liefert Treffer-Snippets, keine "
-            "Volldokumente. Fallback, wenn keine PID bekannt ist." + _FV_RULE
+            "Full-text search over name, Kapitel, Abschnitt, Bemerkung, Prüffragen, Ergebnis-Codes, hints and "
+            "Mehrschritt-Anweisungen; all words must occur in one EBD. Groß-/Kleinschreibung und Umlaute "
+            "egal; ein Wort ab 4 Zeichen trifft auch als Wortanfang ('Anmeld' → 'Anmeldung'), eine Endung "
+            "-en/-n/-e/-s wird für die Grundform abgeschnitten, wenn mind. 5 Zeichen bleiben ('Kündigungen' → "
+            "'Kündigung', 'Kunden' → 'Kunde'), Umlaut-Plurale ('Verträge') nicht. Returns hit snippets, not full "
+            "documents. Fallback when no Prüfidentifikator is known." + _FV_RULE
         ),
     )
     def search_ebds(
         query: Annotated[
             str,
             Field(
-                description="Suchwörter, z.B. 'Anmeldung ablehnbar' (max. 500 Zeichen, 20 Wörter).",
+                description="Search words, e.g. 'Anmeldung ablehnbar' (max. 500 characters, 20 words).",
                 max_length=_MAX_QUERY_LENGTH,
             ),
         ],
@@ -290,33 +307,43 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         name="get_result_code",
         annotations=_READ_ONLY,
         description=(
-            "Gezielter Lookup 'Code X in EBD Y': alle Vorkommen eines Ergebnis-Codes (z.B. A04) mit Prüffrage, "
-            "Ja/Nein, Hinweis und Pfad(en) vom Start bis dorthin (begrenzt, Kürzung wird genannt); die Prüffragen "
-            "der Pfad-Schritte stehen einmal in questions (Schrittnummer → Frage)." + _FV_RULE
+            "Targeted lookup 'Code X in EBD Y': all occurrences of an Ergebnis-Code (e.g. A04) with Prüffrage, "
+            "yes/no, hint and route(s) from the start to it (limited, truncation is stated); the Prüffragen "
+            "of the route Schritte appear once in questions (Schrittnummer → question). "
+            + _CERTAIN_STEPS_HINT
+            + _FV_RULE
         ),
     )
     def get_result_code(
         ebd_code: EbdCodeParam,
-        result_code: Annotated[str, Field(description="Ergebnis-Code, z.B. 'A04'.", max_length=_MAX_CODE_LENGTH)],
+        result_code: Annotated[str, Field(description="Ergebnis-Code, e.g. 'A04'.", max_length=_MAX_CODE_LENGTH)],
         format_version: FormatVersionParam = None,
         max_routes: Annotated[
-            int, Field(description="Maximale Anzahl Pfade je Ergebnis-Code (Default 5, max. 20).", ge=0, le=_MAX_ROUTES)
+            int,
+            Field(description="Maximum number of routes per Ergebnis-Code (default 5, max. 20).", ge=0, le=_MAX_ROUTES),
         ] = 5,
     ) -> ResultCodeResponse:
-        return _unwrap(tools.get_result_code(store, today_berlin(), ebd_code, result_code, format_version, max_routes))
+        return _unwrap(
+            tools.get_result_code(
+                store, today_berlin(), ebd_code, result_code, format_version, max_routes, app_origin=app_origin
+            )
+        )
 
     @mcp.tool(
         name="get_ebd",
         annotations=_READ_ONLY,
         description=(
-            "Der EBD-Baum, optional gefiltert durch angenommene Antworten (assume). view=summary (Default): "
-            "Metadaten, PIDs, Bemerkung, Schrittanzahl, alle Ergebnis-Codes, Mehrschritt-Anweisungen; "
-            "view=questions: alle Prüffragen (Schrittnummer, Frage, is_decision) ohne Zweige und Codes - empfohlener "
-            "Einstieg, um Annahmen zu finden; view=step: ein Schritt per step_number; view=full nur auf "
-            "ausdrücklichen Wunsch - groß. Mit assume zeigt jede view nur, was unter den Annahmen erreichbar bleibt; "
-            "summary nennt dann removed_result_codes/remaining_result_codes. Beispiel Einspeiser: get_ebd(ebd_code="
-            '"E_0622", assume={"10": false}). Gezielte Frage zu bestimmten Codes → explain_ebd_outcomes; alle Wege '
-            "zu einem Code → get_result_code." + _FV_RULE
+            "The EBD-Baum, optionally filtered by assumed answers (assume). view=summary (default): "
+            "metadata, PIDs (null: FV without PID mapping; []: no PID), Bemerkung, Schrittanzahl, "
+            "all Ergebnis-Codes, Mehrschritt-Anweisungen. "
+            "PIDs and links.ahb are filled only in view=summary; in other views null and {} say nothing about the "
+            "mapping. "
+            "view=questions: all Prüffragen (Schrittnummer, question, is_decision) without branches and codes - "
+            "recommended entry point for finding assumptions; view=step: one Schritt by step_number; view=full only on "
+            "explicit request - large. With assume, each view shows only what remains reachable under the "
+            "assumptions; summary then names removed_result_codes/remaining_result_codes. Example Einspeiser: "
+            'get_ebd(ebd_code="E_0622", assume={"10": false}). Targeted question about specific codes → '
+            "explain_ebd_outcomes; all routes to a code → get_result_code." + _FV_RULE
         ),
     )
     def get_ebd(
@@ -325,28 +352,34 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         view: Annotated[
             Literal["summary", "questions", "step", "full"],
             Field(
-                description="summary (Default), questions (Prüffragen, Einstieg für assume), step (braucht "
-                "step_number) oder full (nur auf Wunsch, groß)."
+                description="summary (default), questions (Prüffragen, entry point for assume), step (needs "
+                "step_number) or full (only on request, large)."
             ),
         ] = "summary",
         step_number: Annotated[
             Annotated[str, Field(max_length=_MAX_CODE_LENGTH)] | int | None,
-            Field(description="Schrittnummer für view=step, z.B. '50'."),
+            Field(description="Schrittnummer for view=step, e.g. '50'."),
         ] = None,
         assume: AssumeParam = None,
     ) -> GetEbdResponse:
-        return _unwrap(tools.get_ebd(store, today_berlin(), ebd_code, format_version, view, step_number, assume))
+        return _unwrap(
+            tools.get_ebd(
+                store, today_berlin(), ebd_code, format_version, view, step_number, assume, app_origin=app_origin
+            )
+        )
 
     @mcp.tool(
         name="explain_ebd_outcomes",
         annotations=_READ_ONLY,
         description=(
-            "Gezielte Was-wäre-wenn-Frage zu bestimmten Ergebnis-Codes (result_codes Pflicht, 1-10): bleiben sie "
-            "erreichbar, wenn die Antworten einzelner Entscheidungsschritte feststehen (assume)? Beispiel "
+            "Targeted what-if question about specific Ergebnis-Codes (result_codes required, 1-10): do they remain "
+            "reachable if the answers of individual Entscheidungsschritte are fixed (assume)? Example "
             'Einspeiser: explain_ebd_outcomes(ebd_code="E_0622", result_codes=["A04"], assume={"10": false}) → A04 '
-            "unerreichbar. Antwort je Code: reachable, route_count (0 = unerreichbar), certain_steps; dazu "
-            "assumed_answers, unreachable_steps (nur Nummern), Prüffragen einmal in questions (Schrittnummer → "
-            "Frage). Den ganzen gefilterten Baum liefert get_ebd mit assume, vollständige Pfade get_result_code."
+            "unreachable. Answer per code: reachable, route_count (0 = unreachable), certain_steps; also "
+            "assumed_answers, unreachable_steps (numbers only), Prüffragen once in questions (Schrittnummer → "
+            "question). "
+            + _CERTAIN_STEPS_HINT
+            + " The whole filtered Baum is returned by get_ebd with assume, complete routes by get_result_code."
             + _FV_RULE
         ),
     )
@@ -356,7 +389,7 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
             # None only so that a missing value reaches the ToolError hints
             list[Annotated[str, Field(max_length=_MAX_CODE_LENGTH)]] | None,
             Field(
-                description="Pflicht: 1 bis 10 Ergebnis-Codes, z.B. ['A04']. Alle Codes eines EBD: get_ebd "
+                description="Required: 1 to 10 Ergebnis-Codes, e.g. ['A04']. All codes of an EBD: get_ebd "
                 "(view=summary).",
                 max_length=_MAX_RESULT_CODE_ITEMS,
             ),
@@ -365,7 +398,9 @@ def build_mcp(store: EbdStore, settings: McpSettings) -> FastMCP:
         format_version: FormatVersionParam = None,
     ) -> ExplainResponse:
         return _unwrap(
-            tools.explain_ebd_outcomes(store, today_berlin(), ebd_code, result_codes, assume, format_version)
+            tools.explain_ebd_outcomes(
+                store, today_berlin(), ebd_code, result_codes, assume, format_version, app_origin=app_origin
+            )
         )
 
     @mcp.custom_route("/healthz", methods=["GET"])

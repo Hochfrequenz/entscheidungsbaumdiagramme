@@ -4,7 +4,7 @@ Nur lesender [MCP](https://modelcontextprotocol.io)-Server für die maschinenles
 Er liefert dieselben Daten wie die Website [ebd.hochfrequenz.app](https://ebd.hochfrequenz.app), aber direkt für KI-Assistenten.
 Es gibt keine schreibenden Tools. Transport: Streamable HTTP unter `/mcp`, Authentifizierung per OAuth 2.1 (Resource Server) mit Auth0 für Kunden und/oder Microsoft Entra ID für Kollegen (Hochfrequenz-SSO), wie `ahb-tabellen`.
 
-Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (setzt wie die ganze Website eine Anmeldung voraus).
+Eine Kurzanleitung für Endnutzer steht auf der Website unter `/mcp-info` (ohne Anmeldung lesbar).
 
 ## Tools
 
@@ -27,7 +27,8 @@ Die Eingabegrenzen stehen im JSON-Schema der Tools (`limit` 0–100, `offset` �
 ### Was-wäre-wenn (`assume`)
 
 `assume` ordnet Entscheidungsschritten eine feste Antwort zu (`true` = Ja, `false` = Nein). Der Agent leitet sie aus dem fachlichen Kontext ab: nur feststehende Rahmenbedingungen (Art der Marktlokation, Rolle, Anlagentyp), nie nachrichtenabhängige Prüfungen (Fristen, Datum, Vollständigkeit); Unklares fragt er beim Nutzer nach.
-Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren Schritten, nennt ein Hinweis alle Schrittnummern.
+Einstieg ist `get_ebd(view="questions")`; steht dieselbe Prüffrage an mehreren Schritten (Unterschiede nur in `, . ; : ! ?`, Leerraum oder Groß-/Kleinschreibung zählen nicht), nennt ein Hinweis alle Schrittnummern.
+Werden solche Schritte mit unterschiedlichen Antworten angenommen, nennt ein Hinweis den Widerspruch (`get_ebd` und `explain_ebd_outcomes`); ein Fehler ist das nicht, weil derselbe Fragetext in verschiedenen Zweigen stehen kann.
 
 Beispiel E_0622 (FV2610), Anmeldung durch einen Einspeiser: `get_ebd(ebd_code="E_0622", assume={"10": false})` (Schritt 10 „verbrauchende oder ruhende Marktlokation?“ = Nein) lässt die Schritte 15-70 entfallen; erreichbar bleiben A21, A24, A25, A27-A32, A34, A35, A44, A45, es entfallen A02, A04-A09, A37, A46, A47.
 Ist es zusätzlich eine EEG-Anlage, kommen `"405": false, "605": false, "805": false` hinzu (gleiche Prüffrage „Nicht-EEG-/-KWKG-Marktlokation?“), dann entfallen auch A30, A34 und A35.
@@ -38,9 +39,17 @@ Ohne `assume` liest der Server die Ergebnisse aus den vorberechneten `*.outcomes
 
 Die Berechnungen laufen gecacht; höchstens zwei Graph-/Was-wäre-wenn-Berechnungen gleichzeitig. Ein weiterer Aufruf wartet bis zu 30 s auf einen freien Platz und belegt dabei einen Worker-Thread; danach kommt der Fehler `busy` ("retry later").
 
-Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet der ahb-tabellen MCP.
+Welche PID ein Prozess hat bzw. was eine PID enthält, beantwortet AHB-Tabellen (get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp).
 
-Sprachkonvention: Tool- und Parameterbeschreibungen sind deutsch, Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) englisch.
+### Links in den Antworten
+
+Antworten, die etwas benennen, das eine andere App anzeigen kann, tragen fertige URLs im Feld `links` (der Server baut sie aus vorhandenen Daten, ohne Abfrage; Fehler und Listen haben keine):
+
+- `links.app`: dieses EBD in der Web-App, `{Ursprung}/ebd/?formatversion=FVxxxx&ebd=E_xxxx` (kanonischer Schlüssel und aufgelöste FV der Antwort, nie die Eingabe). In `get_ebd` (alle Views), `get_result_code` und `explain_ebd_outcomes`; sonst `null`. Der Ursprung ist die Umgebung des Servers (Host von `MCP_RESOURCE`/Audience, lokal ohne Auth `https://ebd.hochfrequenz.app`).
+- `links.ahb`: Prüfidentifikator → AHB in AHB-Tabellen, `https://ahb-tabellen.hochfrequenz.app/ahb/FVxxxx/{PID}` (immer Produktion). In `get_ebd` `view=summary` je Element von `pruefidentifikatoren` (leer ohne PID oder ohne PID-Zuordnung) und in `find_ebds_by_pruefidentifikator` für die gefragte PID; sonst `{}`.
+- `source.link` (Ursprungsdokument des EBD) bleibt unverändert.
+
+Sprachkonvention: Tool- und Parameterbeschreibungen sowie Laufzeittexte (Hinweise, Fehlermeldungen in `hints`/`message`) sind englisch; fachliche Begriffe (z.B. Prüfidentifikator, Ergebnis-Code, Prüffrage), Rollenkürzel, Texte aus den Daten und deutsche Beispielanfragen bleiben deutsch.
 Erwartete Fehler (unbekanntes EBD, unbekannte FV, ...) kommen als MCP-Fehlerergebnis (`isError: true`) mit `error`, `message`, `hints` und `candidates` zurück.
 
 ## Konfiguration (Umgebungsvariablen)
@@ -130,7 +139,7 @@ Die Daten stammen aus dem Submodule `mcp/data` ([machine-readable_entscheidungsb
 1. Submodule-Bump von `mcp/data` (kommt per Dependabot) in `main` mergen.
 2. GitHub-Release mit Tag `mcp-vX.Y.Z` veröffentlichen. Der Workflow `publish-mcp-image.yml` führt die MCP-CI aus und baut das Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp:X.Y.Z` (ohne `mcp-v`-Prefix).
    Das Web-Image wird davon getrennt von `publish-image.yml` gebaut, das `mcp-*`-Releases überspringt.
-3. Digest-PR in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) mit dem vom Workflow ausgegebenen Image-Digest.
+3. Den Deploy stößt der Workflow selbst an: Er bittet _Deploy image_ in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) um einen PR mit Tag und Digest, der sich selbst merged – Pre-Release nur Stage, Release Stage und Prod. Dockhand rollt binnen fünf Minuten aus. Details, Zurückhalten und Rollback: [Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
 ## Einrichtung für Nutzer
 
@@ -138,8 +147,11 @@ URLs: Produktion `https://ebd.hochfrequenz.app/mcp`, Stage `https://ebd-stage.ho
 
 - **claude.ai:** Einstellungen → Konnektoren → Custom Connector hinzufügen, URL `https://ebd.hochfrequenz.app/mcp`.
 - **Claude Code:** `claude mcp add --transport http ebd https://ebd.hochfrequenz.app/mcp`, danach im Prompt `/mcp` öffnen und "Authenticate" wählen.
+- **Codex:** `codex mcp add ebd --url https://ebd.hochfrequenz.app/mcp`, danach `codex mcp login ebd`.
+- **Cursor:** in `~/.cursor/mcp.json` eintragen: `{"mcpServers": {"ebd": {"url": "https://ebd.hochfrequenz.app/mcp", "auth": {"CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ"}}}}`, danach in den Cursor-Einstellungen unter MCP anmelden.
+- **Gemini CLI:** in `~/.gemini/settings.json` eintragen: `{"mcpServers": {"ebd": {"httpUrl": "https://ebd.hochfrequenz.app/mcp", "oauth": {"enabled": true, "clientId": "tpc_nghn67UJpqKMKyipVULuX3", "redirectUri": "http://localhost:7777/oauth/callback"}}}}`, danach in Gemini CLI mit `/mcp auth ebd` anmelden (der Login muss innerhalb von 5 Minuten abgeschlossen sein). Zeigt Gemini CLI den Server als "Disabled", kann das daran liegen, dass der aktuelle Ordner nicht als vertrauenswürdig gilt: Gemini CLI dann in einem vertrauenswürdigen Ordner starten. Mit `/permissions` nur Ordner freigeben, deren Inhalt und Konfiguration bekannt sind. Geprüft mit Gemini CLI 0.74.0 gegen AHB-Tabellen (Produktion) am 2026-12-17: Anmeldung, Einwilligungsseite, Tool-Liste, ein Tool-Aufruf und die Erneuerung eines abgelaufenen Access-Tokens mit rotiertem Refresh-Token. Das Sprachmodell war dabei durch einen lokalen Ersatz für den Tool-Aufruf ersetzt, die Tool-Wahl eines echten Gemini-Modells ist nicht getestet. Bericht: Hochfrequenz/hf-apps-collection#110.
 
-Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. MCP-Clients identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD); Dynamic Client Registration ist im Tenant deaktiviert.
+Die Anmeldung erfolgt mit dem Hochfrequenz-Konto. claude.ai, Claude Code und Codex identifizieren sich bei Auth0 per Client ID Metadata Document (CIMD). Cursor und Gemini CLI nutzen die vorregistrierte öffentliche Client-ID aus ihrem Eintrag oben (kein Secret). Dynamic Client Registration ist im Tenant deaktiviert.
 Kollegen können sich stattdessen per Microsoft Entra ID (Hochfrequenz-SSO) anmelden, z. B. über Griddy (M365 Copilot / Teams), sobald `MCP_ENTRA_*` gesetzt ist.
 
 ## Deployment-Hinweise (hf-apps-collection)
@@ -169,7 +181,7 @@ Der Host-Header muss unverändert durchgereicht werden (Traefik-Default `passHos
 
 ## Auth0
 
-Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR). Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
+Je Umgebung eine Auth0-API im Tenant `auth.hochfrequenz.de`, nach dem Vorbild der AHB-Tabellen-MCP-APIs: "EBD MCP (stage, hochfrequenz.app)" und "EBD MCP (prod, hochfrequenz.app)". Der Identifier ist die kanonische MCP-URL der Umgebung (`https://ebd-stage.hochfrequenz.app/mcp` bzw. `https://ebd.hochfrequenz.app/mcp`), identisch zu `MCP_AUTH0_AUDIENCE` und `MCP_RESOURCE`, und lässt sich nachträglich nicht ändern. Third-Party-Default-Permissions stehen auf "Authorized", "Allow Offline Access" ist an, MCP-Clients kommen per CIMD (Client ID Metadata Document, keine DCR); Cursor und Gemini CLI nutzen stattdessen die vorregistrierte Client-ID. Hintergrund zu CIMD: [`docs/auth0-mcp-client-registration.md`](https://github.com/Hochfrequenz/ahbicht-functions/blob/main/docs/auth0-mcp-client-registration.md) in `ahbicht-functions`.
 
 Die einmaligen Schritte bis zum Go-live (APIs anlegen, Deployment, Prüfung) stehen in [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31).
 

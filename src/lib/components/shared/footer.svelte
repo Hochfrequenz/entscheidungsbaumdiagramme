@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { base } from "$app/paths";
-  import { IconHeart, IconLogoWithText } from "$lib/components";
+  import { getUmamiWebsiteId } from "#lib/analytics.ts";
+  import { IconHeart, IconLogoWithText } from "#lib/components/index.ts";
+  import { asset, resolve } from "$app/paths";
 
   let currentYear = new Date().getFullYear();
 
@@ -13,8 +14,12 @@
   };
   let versionInfo: VersionInfo | null = null;
 
+  // The Reichweitenmessung link only exists when Umami is switched on (APP_UMAMI_WEBSITE_ID).
+  let umamiConfigured = false;
+
   onMount(async () => {
-    const response = await fetch(`${base}/version.json`);
+    umamiConfigured = Boolean(getUmamiWebsiteId());
+    const response = await fetch(asset("version.json"));
     const data: VersionInfo = await response.json();
     versionInfo = data;
   });
@@ -23,7 +28,7 @@
 <footer class="bg-secondary px-6 py-4">
   <div class="flex items-center justify-between min-w-0">
     <div class="flex-shrink-0">
-      <a href="{base}/" title="landingpage">
+      <a href={resolve("/")} title="landingpage">
         <IconLogoWithText width={160} />
       </a>
     </div>
@@ -38,43 +43,57 @@
         {#if versionInfo}
           <span class="ml-1">-</span>
           <a
-            href="/version.json"
+            href={asset("version.json")}
             class="mx-1 cursor-pointer"
             title="commit {versionInfo.commit_hash} built on {versionInfo.build_date}"
-            >{versionInfo.build_branch_or_tag}
+          >
+            {versionInfo.build_branch_or_tag}
           </a>
         {/if}
         <span class="mx-1"> - made with </span>
         <IconHeart />
         <span class="mx-1"> by </span>
-        <a class="font-bold mr-2" href="https://hochfrequenz.de">Hochfrequenz</a
-        >
+        <a class="font-bold mr-2" href="https://hochfrequenz.de">
+          Hochfrequenz
+        </a>
         <span class="ml-2">| powered by</span>
         <a
           class="font-mono mx-1"
           href="https://github.com/hochfrequenz/ebdamame"
-          ><code>ebdamame</code></a
         >
+          <code>ebdamame</code>
+        </a>
         <span> &amp; </span>
         <a
           class="font-mono ml-1 mr-2"
           href="https://github.com/hochfrequenz/rebdhuhn"
-          ><code>rebdhuhn</code></a
         >
+          <code>rebdhuhn</code>
+        </a>
+        <span> | </span>
+        <a class="mx-2" href={resolve("mcp-info/")}>MCP</a>
         <span> | </span>
         <a
           class="mx-2"
           target="_blank"
-          href="https://www.hochfrequenz.de/datenschutz/">Datenschutz</a
+          href="https://www.hochfrequenz.de/datenschutz/"
         >
+          Datenschutz
+        </a>
+        {#if umamiConfigured}
+          <span> | </span>
+          <a class="mx-2" href={resolve("reichweitenmessung/")}>
+            Reichweitenmessung
+          </a>
+        {/if}
         <span> | </span>
         <a
           class="mx-2"
           target="_blank"
-          href="https://www.hochfrequenz.de/impressum/">Impressum</a
+          href="https://www.hochfrequenz.de/impressum/"
         >
-        <span> | </span>
-        <a class="mx-2" href="{base}/mcp-info/">MCP</a>
+          Impressum
+        </a>
       </p>
     </div>
 

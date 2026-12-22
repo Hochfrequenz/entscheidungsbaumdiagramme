@@ -6,6 +6,7 @@ server passes today in Europe/Berlin; tests pass a fixed day.
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -13,7 +14,9 @@ from typing import Literal
 from efoli import EdifactFormatVersion
 from rebdhuhn.models import EbdOutcomes, EbdTable, EbdTableRow, MultiStepInstruction, OutcomeExplanation
 
+from ebd_mcp.family import reference
 from ebd_mcp.format_versions import UnknownFormatVersionError
+from ebd_mcp.links import DEFAULT_APP_ORIGIN, ahb_link, ebd_link
 from ebd_mcp.outcomes import BusyError, GraphUnavailableError, explain, filter_table
 from ebd_mcp.responses import (
     AssumedAnswer,
@@ -26,6 +29,7 @@ from ebd_mcp.responses import (
     FormatVersionEntry,
     FormatVersionsResponse,
     GetEbdResponse,
+    Links,
     PidResponse,
     ResultCodeOccurrence,
     ResultCodeResponse,
@@ -50,6 +54,8 @@ _MULTI_STEP_HINT = "The check does not stop at the first result here"
 _MAX_LIMIT = 100  # list_ebds / search_ebds
 _MAX_RESULT_CODES = 10  # explain_ebd_outcomes
 _AROUND_DASH_OR_SLASH = re.compile(r"\s*([-/])\s*")
+_AROUND_QUOTE = re.compile(r"\s*([„“”\"])\s*")
+_PUNCTUATION = re.compile(r"[,.;:!?]")
 _SAME_QUESTION_SUFFIX = " – if you assume an answer for it, assume it for all of them."  # noqa: RUF001
 
 
@@ -134,6 +140,10 @@ def _source(
     )
 
 
+def _app_links(origin: str, fv: EdifactFormatVersion, table: EbdTable) -> Links:
+    return Links(app=ebd_link(origin, fv, table.metadata.ebd_code))
+
+
 def _brief(table: EbdTable) -> EbdBrief:
     meta = table.metadata
     return EbdBrief(
@@ -169,6 +179,29 @@ def _filter_tables(tables: list[EbdTable], chapter: str | None, role: str | None
         wanted = role.strip().lower()
         tables = [t for t in tables if t.metadata.role.lower() == wanted]
     return tables
+
+
+def _filter_hints(tables: list[EbdTable], fv: EdifactFormatVersion, chapter: str | None, role: str | None) -> list[str]:
+    """
+    Hints for filters that exclude every EBD of the format version: the existing values of the offending filter.
+    If each filter alone matches something but the combination matches nothing, one short hint says so.
+    """
+    if not tables or not (chapter or role) or _filter_tables(tables, chapter, role):
+        return []
+    hints: list[str] = []
+    chapter_shown, role_shown = (chapter or "").strip(), (role or "").strip()
+    if chapter and not _filter_tables(tables, chapter, None):
+        chapters = sorted({t.metadata.chapter for t in tables})
+        hints.append(f"No EBD of {fv} has a chapter containing '{chapter_shown}'; chapters: {', '.join(chapters)}.")
+    if role and not _filter_tables(tables, None, role):
+        roles = sorted({t.metadata.role for t in tables})
+        hints.append(f"No EBD of {fv} has role '{role_shown}'; roles: {', '.join(roles)}.")
+    if not hints:
+        hints.append(
+            f"No EBD of {fv} has both a chapter containing '{chapter_shown}' and role '{role_shown}'; "
+            "each filter alone matches some EBDs."
+        )
+    return hints
 
 
 def list_format_versions(store: EbdStore, reference_date: date) -> FormatVersionsResponse:
@@ -216,7 +249,7 @@ def list_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     offset = max(offset, 0)
     tables = _filter_tables(store.ebds(fv), chapter, role)
     page = tables[offset : offset + limit]
-    hints = _future_hints(store, reference_date, fv) + limit_hints
+    hints = _future_hints(store, reference_date, fv) + limit_hints + _filter_hints(store.ebds(fv), fv, chapter, role)
     if not store.ebds(fv):
         hints.append(f"No EBD data loaded for {fv}.")
     return EbdListResponse(
@@ -231,6 +264,11 @@ def list_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     )
 
 
+def _first_pid_mapping_hints(store: EbdStore) -> list[str]:
+    first = store.first_format_version_with_pid_mapping()
+    return [f"The first format version with a Prüfidentifikator mapping is {first}."] if first is not None else []
+
+
 def find_ebds_by_pruefidentifikator(
     store: EbdStore, reference_date: date, pruefidentifikator: str, format_version: str | None = None
 ) -> PidResponse | ToolError:
@@ -241,12 +279,10 @@ def find_ebds_by_pruefidentifikator(
     pid = pruefidentifikator.strip()
     hints = [
         "Use search_ebds to find EBDs by free text instead.",
-        "Which messages and fields a Prüfidentifikator contains: ahb-tabellen MCP (get_ahb).",
+        "Which messages and fields a Prüfidentifikator contains: " + reference("ahb-tabellen") + ".",
     ]
     if not store.has_pid_mapping(fv):
-        first = store.first_format_version_with_pid_mapping()
-        if first is not None:
-            hints = [f"The first format version with a Prüfidentifikator mapping is {first}.", *hints]
+        hints = [*_first_pid_mapping_hints(store), *hints]
         return ToolError(
             error="no_pid_mapping",
             message=f"The EBD data of {fv} has no Prüfidentifikator mapping.",
@@ -267,9 +303,10 @@ def find_ebds_by_pruefidentifikator(
         ebds=[_brief(t) for t in tables],
         hints=[
             *_future_hints(store, reference_date, fv),
-            "Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).",
+            "Contents of a Prüfidentifikator: " + reference("ahb-tabellen") + ".",
         ],
         source=_source(store, fv),
+        links=Links(ahb={pid: ahb_link(fv, pid)}),
     )
 
 
@@ -280,7 +317,7 @@ def _summary_hints(table: EbdTable) -> list[str]:
             "This EBD has multi-step instructions (e.g. checks repeated per position); see multi_step_instructions."
         )
     if table.metadata.pruefidentifikatoren:
-        hints.append("Contents of a Prüfidentifikator: ahb-tabellen MCP (get_ahb).")
+        hints.append("Contents of a Prüfidentifikator: " + reference("ahb-tabellen") + ".")
     return hints
 
 
@@ -375,21 +412,55 @@ def _sorted_steps(steps: list[str]) -> list[str]:
 
 
 def _same_question_key(question: str) -> str:
-    """Questions that differ only in whitespace (also around '-' and '/') and case count as the same question."""
-    return _AROUND_DASH_OR_SLASH.sub(r"\1", " ".join(question.split())).casefold()
+    """
+    Questions that differ only in punctuation (, . ; : ! ?), whitespace (also around '-', '/' and quotation marks)
+    and case count as the same question. Comparison signs (<, =, ≥, ...) are kept: 'Leistung < 0?' and
+    'Leistung = 0?' stay different questions.
+    """
+    # a space, not nothing: "1,5" and "15" or "A,B" and "AB" must stay apart
+    text = " ".join(_PUNCTUATION.sub(" ", question).split())
+    return _AROUND_QUOTE.sub(r"\1", _AROUND_DASH_OR_SLASH.sub(r"\1", text)).casefold()
 
 
-def _same_question_hints(steps: list[StepQuestion], assumed: set[str]) -> list[str]:
-    """One hint per question asked at several decision steps, unless all of these steps are assumed already."""
+def _same_question_groups(questions: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """The step numbers of each question that several of the given (step number, question) pairs ask."""
     groups: dict[str, list[str]] = {}
-    for step in steps:
-        if step.is_decision:
-            groups.setdefault(_same_question_key(step.question), []).append(step.step_number)
+    for number, question in questions:
+        groups.setdefault(_same_question_key(question), []).append(number)
+    return [numbers for numbers in groups.values() if len(numbers) > 1]
+
+
+def _same_question_hints(steps: list[StepQuestion], assume: dict[str, bool]) -> list[str]:
+    """
+    One hint per question asked at several decision steps, unless all of these steps are assumed with the same answer.
+    """
+    groups = _same_question_groups((s.step_number, s.question) for s in steps if s.is_decision)
     return [
         f"Same question at steps {', '.join(numbers)}{_SAME_QUESTION_SUFFIX}"
-        for numbers in groups.values()
-        if len(numbers) > 1 and not set(numbers) <= assumed
+        for numbers in groups
+        if not (set(numbers) <= assume.keys() and len({assume[n] for n in numbers}) == 1)
     ]
+
+
+def _contradiction_hints(table: EbdTable, assume: dict[str, bool]) -> list[str]:
+    """
+    One hint per question asked at several decision steps of the table whose assumed answers differ. No error: the
+    groups rest on the question text only, and the same text may stand in different branches.
+    """
+    if len(assume) <= 1:  # a contradiction needs two assumed steps
+        return []
+    decisions = set(_decision_steps(table))
+    rows = [(_step_key(r.step_number), r.description) for r in table.rows]
+    hints = []
+    for numbers in _same_question_groups((n, q) for n, q in rows if n in decisions):
+        assumed = [n for n in numbers if n in assume]
+        if len({assume[n] for n in assumed}) > 1:
+            answers = ", ".join(f"{n}={_ja_nein(assume[n])}" for n in assumed)
+            hints.append(
+                f"Contradicting assumptions: steps {', '.join(numbers)} ask the same question but are assumed "
+                f"differently ({answers})."
+            )
+    return hints
 
 
 def _questions_view(
@@ -405,14 +476,12 @@ def _questions_view(
         )
         for r in rows
     ]
-    hints = hints + _same_question_hints(steps, set(what_if.assume) if what_if else set())
+    hints = hints + _same_question_hints(steps, what_if.assume if what_if else {})
     if what_if is None and steps:
         hints.append(
             "assume (decision step -> true/false) filters the tree (get_ebd) or the result codes "
             "(explain_ebd_outcomes); only for fixed conditions, never for message-dependent checks."
         )
-    if not table.rows:
-        hints.append("This EBD has no decision table, see remark.")
     return GetEbdResponse(
         format_version=fv,
         view="questions",
@@ -432,11 +501,13 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
     hints: list[str],
     what_if: _WhatIf | None = None,
 ) -> GetEbdResponse | ToolError:
+    if not table.rows:
+        return _no_table(fv, table, "steps")
     if step_number is None or _step_key(step_number) == "":
         return ToolError(
             error="missing_step_number",
             message="view='step' requires step_number.",
-            hints=["Use view='summary' or view='full' to see the step numbers."],
+            hints=["Use view='questions' (compact) or view='full' to see the step numbers."],
             candidates=[_step_key(r.step_number) for r in table.rows],
             format_version=fv,
         )
@@ -457,7 +528,11 @@ def _step_view(  # noqa: PLR0913, PLR0917 -- the context of get_ebd that the ste
                 error="step_unreachable",
                 message=f"Step {wanted} of {table.metadata.ebd_code} ({fv}) cannot be reached under the assumed "
                 "answers.",
-                hints=[what_if.hint(len(table.rows)), "candidates lists the steps reachable under these assumptions."],
+                hints=[
+                    what_if.hint(len(table.rows)),
+                    *_contradiction_hints(table, what_if.assume),
+                    "candidates lists the steps reachable under these assumptions.",
+                ],
                 candidates=[_step_key(r.step_number) for r in what_if.rows],
                 format_version=fv,
             )
@@ -498,6 +573,7 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     view: Literal["summary", "questions", "step", "full"] = "summary",
     step_number: str | int | None = None,
     assume: dict[str, bool] | None = None,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> GetEbdResponse | ToolError:
     """
     An EBD as compact summary, as list of its questions, as a single step, or in full; with `assume` (decision step ->
@@ -507,6 +583,23 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     if isinstance(found, ToolError):
         return found
     fv, table = found
+    response = _get_ebd(store, reference_date, fv, table, view, step_number, assume)
+    if isinstance(response, GetEbdResponse):
+        response.links = _app_links(app_origin, fv, table)
+        if view == "summary":
+            response.links.ahb = {pid: ahb_link(fv, pid) for pid in response.pruefidentifikatoren or []}
+    return response
+
+
+def _get_ebd(  # noqa: PLR0913, PLR0917 -- the context of get_ebd
+    store: EbdStore,
+    reference_date: date,
+    fv: EdifactFormatVersion,
+    table: EbdTable,
+    view: Literal["summary", "questions", "step", "full"],
+    step_number: str | int | None,
+    assume: dict[str, bool] | None,
+) -> GetEbdResponse | ToolError:
     what_if = _what_if(store, fv, table, assume or {})
     if isinstance(what_if, ToolError):
         return what_if
@@ -514,6 +607,9 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
     hints = _future_hints(store, reference_date, fv)
     if what_if is not None:
         hints.append(what_if.hint(len(table.rows)))
+        hints += _contradiction_hints(table, what_if.assume)
+    if not table.rows:  # the step view returns the no_table error instead
+        hints.append("This EBD has no decision table, see remark.")
     assumed_steps = _sorted_steps(list(what_if.assume)) if what_if else []
     brief = _brief(table)
     if view == "questions":
@@ -531,14 +627,18 @@ def get_ebd(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool parameter
         )
     if view == "step":
         return _step_view(store, fv, table, step_number, hints, what_if)
+    # The data has null both for "no mapping" and for "no PID" (ebd_toolchain main.py, ebd_to_pruefis.get(ebd_key));
+    # whether the format version has a mapping at all tells them apart until the toolchain writes [] itself.
+    has_mapping = store.has_pid_mapping(fv)
+    pids = [str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []] if has_mapping else None
     response = GetEbdResponse(
         format_version=fv,
         view="summary",
         ebd=brief,
         source=_source(store, fv, table, assumed_steps),
-        hints=hints + _summary_hints(table),
+        hints=hints + _summary_hints(table) + ([] if has_mapping else _first_pid_mapping_hints(store)),
         remark=meta.remark,
-        pruefidentifikatoren=[str(p.pruefidentifikator) for p in meta.pruefidentifikatoren or []],
+        pruefidentifikatoren=pids,
         result_codes=_result_codes(table),
         multi_step_instructions=table.multi_step_instructions,
     )
@@ -627,6 +727,7 @@ def get_result_code(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool para
     result_code: str,
     format_version: str | None = None,
     max_routes: int = 5,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> ResultCodeResponse | ToolError:
     """Where a result code occurs in an EBD and which answers lead there (routes from rebdhuhn outcomes)."""
     fv = _resolve_fv(store, reference_date, format_version)
@@ -655,6 +756,7 @@ def get_result_code(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool para
         occurrences=occurrences,
         hints=_future_hints(store, reference_date, fv),
         source=_source(store, fv, table, list(dict.fromkeys(o.step_number for o in occurrences))),
+        links=_app_links(app_origin, fv, table),
     )
     try:
         outcomes = explain(store, fv, meta.ebd_code)
@@ -820,6 +922,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
     result_codes: list[str] | None,
     assume: dict[str, bool] | None = None,
     format_version: str | None = None,
+    app_origin: str = DEFAULT_APP_ORIGIN,
 ) -> ExplainResponse | ToolError:
     """What-if for given result codes: are they still reachable if the answers of some decision steps are assumed?"""
     resolved = _resolve_table(store, reference_date, ebd_code, format_version, "outcomes")
@@ -846,7 +949,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
             candidates=_result_codes(table),
             format_version=fv,
         )
-    hints = _future_hints(store, reference_date, fv)
+    hints = _future_hints(store, reference_date, fv) + _contradiction_hints(table, normalized)
     hints.append("Routes to an outcome (full paths): get_result_code.")
     if outcomes.unreachable_steps:
         hints.append("Questions of the unreachable steps: get_ebd (view='questions'), the tree under assume: get_ebd.")
@@ -876,6 +979,7 @@ def explain_ebd_outcomes(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool
         questions=_questions(outcomes, referenced),
         hints=hints,
         source=_source(store, fv, table, list(normalized)),
+        links=_app_links(app_origin, fv, table),
     )
 
 
@@ -927,7 +1031,9 @@ def search_ebds(  # noqa: PLR0913, PLR0917 -- one argument per MCP tool paramete
         for m in matches[:limit]
     ]
     hints = _future_hints(store, reference_date, fv) + limit_hints
-    if not matches:
+    filter_hints = _filter_hints(store.ebds(fv), fv, chapter, role)
+    hints += filter_hints
+    if not matches and not filter_hints:
         hints.append(
             "No EBD matches. Use list_ebds to browse (filter by chapter/role) or "
             "find_ebds_by_pruefidentifikator if you know a Prüfidentifikator; fewer or shorter words help."

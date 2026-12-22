@@ -4,4 +4,5 @@
 //
 // It deliberately sets nothing: with no runtime values present the app falls back to its
 // build-time configuration, which is exactly what preview builds should use.
+// In particular it sets no umamiWebsiteId, so `vite dev` and previews never load the tracker.
 window.__APP_CONFIG__ = window.__APP_CONFIG__ || {};

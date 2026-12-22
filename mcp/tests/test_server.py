@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastmcp import Client, FastMCP
 from fastmcp.client.client import CallToolResult
 from fastmcp.server.auth import JWTVerifier
-from mcp.types import TextContent
+from mcp.types import Implementation, TextContent
 from starlette.testclient import TestClient
 
 from ebd_mcp import tools as tool_functions
@@ -177,6 +177,25 @@ def test_descriptions_contain_required_hints(mcp_no_auth: FastMCP) -> None:
     assert "get_ahb" in (tools["find_ebds_by_pruefidentifikator"].description or "")
     assert '"10": false' in (tools["explain_ebd_outcomes"].description or "")
     assert "view=questions" in (tools["get_ebd"].description or "")
+    for name in ("explain_ebd_outcomes", "get_result_code"):
+        assert "certain_steps" in (tools[name].description or ""), name
+        assert "[] = Schritt without a yes/no decision" in (tools[name].description or ""), name
+
+
+def test_get_ebd_description_says_pids_and_ahb_links_are_summary_only(mcp_no_auth: FastMCP) -> None:
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    assert (
+        "PIDs and links.ahb are filled only in view=summary; in other views null and {} say nothing about the mapping."
+        in (tools["get_ebd"].description or "")
+    )
+
+
+def test_search_description_explains_word_matching(mcp_no_auth: FastMCP) -> None:
+    """Issue #806: the client learns that word starts and inflected forms match, umlaut plurals do not."""
+    tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
+    description = tools["search_ebds"].description or ""
+    for fragment in ("'Anmeld'", "'Kündigungen'", "'Kunden' → 'Kunde'", "'Verträge'", "mind. 5 Zeichen"):
+        assert fragment in description, fragment
 
 
 def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
@@ -185,16 +204,16 @@ def test_assume_rule_is_in_every_assume_parameter(mcp_no_auth: FastMCP) -> None:
         tools[name].parameters["properties"]["assume"]["description"] for name in ("get_ebd", "explain_ebd_outcomes")
     ]
     assert texts[0] == texts[1]
-    for fragment in ("feststehende", "Art der Marktlokation", "nie", "Fristen", "beim Nutzer erfragen"):
+    for fragment in ("fixed framework conditions", "type of Marktlokation", "never", "Fristen", "ask the user"):
         assert fragment in texts[0], fragment
     assert '{"10": false}' in texts[0]  # feeder example E_0622
-    assert "wenn du dafür eine Antwort annimmst, dann für alle diese Schritte" in texts[0]
+    assert "if you assume an answer for it, then for all of these Schritte" in texts[0]
 
 
 def test_result_codes_are_documented_as_required(mcp_no_auth: FastMCP) -> None:
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools()) if t.name == "explain_ebd_outcomes"}
-    assert "Pflicht" in tools["explain_ebd_outcomes"].parameters["properties"]["result_codes"]["description"]
-    assert "Pflicht" in (tools["explain_ebd_outcomes"].description or "")
+    assert "Required" in tools["explain_ebd_outcomes"].parameters["properties"]["result_codes"]["description"]
+    assert "required" in (tools["explain_ebd_outcomes"].description or "")
 
 
 def test_omitted_result_codes_give_the_hint_not_a_schema_error(mcp_no_auth: FastMCP) -> None:
@@ -279,6 +298,23 @@ def test_every_tool_is_wired(mcp_no_auth: FastMCP, tool: str, arguments: dict[st
     assert result.structured_content is not None
     assert "result" not in result.structured_content
     assert "format_version" in result.structured_content
+
+
+@pytest.mark.parametrize(
+    ("ebd_code", "format_version", "expected"),
+    [
+        pytest.param("E_0305", "FV2304", None, id="no_mapping_is_null"),
+        pytest.param("E_2000", "FV2610", [], id="no_pid_is_empty_list"),
+    ],
+)
+def test_pruefidentifikatoren_null_and_empty_list_reach_the_client(
+    mcp_no_auth: FastMCP, ebd_code: str, format_version: str, expected: list[str] | None
+) -> None:
+    arguments = {"ebd_code": ebd_code, "format_version": format_version}
+    result = asyncio.run(_call_raw(mcp_no_auth, "get_ebd", arguments))
+    assert result.structured_content is not None
+    assert "pruefidentifikatoren" in result.structured_content  # null is sent, not dropped
+    assert result.structured_content["pruefidentifikatoren"] == expected
 
 
 def test_output_schemas_describe_the_response_model_only(mcp_no_auth: FastMCP) -> None:
@@ -1100,8 +1136,34 @@ def test_server_version_from_env(monkeypatch: pytest.MonkeyPatch, no_auth_env: N
     assert asyncio.run(_server_version(mcp)) == "9.8.7"
 
 
+def test_server_identity_and_not_here_block(mcp_no_auth: FastMCP) -> None:
+    async def read() -> tuple[Implementation, str | None]:
+        client = Client(mcp_no_auth)
+        async with client:
+            assert client.server_info is not None
+            return client.server_info, client.instructions
+
+    info, instructions = asyncio.run(read())
+    assert info.name == "ebd"
+    assert info.website_url == "https://ebd.hochfrequenz.app"
+    assert info.icons is not None
+    assert len(info.icons) == 1
+    icon = info.icons[0]
+    assert icon.src == "https://ebd.hochfrequenz.app/favicon/android-chrome-192x192.png"
+    assert icon.mime_type == "image/png"
+    assert icon.sizes == ["192x192"]
+    assert instructions is not None
+    assert len(instructions) <= 2000
+    assert instructions.count("Not here:") == 1
+    assert (
+        "Not here: content of a Prüfidentifikator (segments, codes) → AHB-Tabellen "
+        "(get_ahb, https://ahb-tabellen.hochfrequenz.app/mcp)." in instructions
+    )
+    assert instructions.index("Not here:") < instructions.index("Without format_version")
+
+
 def test_max_routes_is_described_per_result_code(mcp_no_auth: FastMCP) -> None:
     tools = {t.name: t for t in asyncio.run(mcp_no_auth.list_tools())}
     description = tools["get_result_code"].parameters["properties"]["max_routes"]["description"]
-    assert "je Ergebnis-Code" in description
+    assert "per Ergebnis-Code" in description
     assert "max. 20" in description

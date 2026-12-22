@@ -1,0 +1,9 @@
+name: ebd-mcp
+runtime:
+  name: nodejs
+  options:
+    packagemanager: npm
+description: Identity of the EBD MCP server (mcp/ in this repo) - Entra app registration.
+config:
+  # Pinned so `pulumi up` fails instead of acting on another tenant when az is signed in elsewhere.
+  azuread:tenantId: fb2b0361-fa12-48a5-bade-533bf89760d9

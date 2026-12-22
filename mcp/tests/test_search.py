@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from efoli import EdifactFormatVersion
 
-from ebd_mcp import tools
+from ebd_mcp import search, tools
 from ebd_mcp.responses import SearchResponse, ToolError
 from ebd_mcp.search import SearchIndex
 from ebd_mcp.store import EbdStore
@@ -52,6 +52,65 @@ def test_case_and_umlaut_insensitive(store: EbdStore) -> None:
 def test_prefix_only_for_long_tokens(store: EbdStore) -> None:
     assert "E_0622" in _codes(_search(store, "Anmeld"))
     assert "E_0622" not in _codes(_search(store, "Anm"))
+
+
+@pytest.mark.parametrize(
+    ("query_token", "text_token"),
+    [
+        pytest.param("kuendigungen", "kuendigung", id="plural-en"),
+        pytest.param("marktlokationen", "marktlokation", id="plural-en-2"),
+        pytest.param("anmeldungen", "anmeldungs", id="stem-plus-s"),
+        pytest.param("zaehlers", "zaehler", id="genitive-s"),
+        pytest.param("zaehlern", "zaehler", id="dative-n"),
+        pytest.param("pruefschritte", "pruefschritt", id="plural-e"),
+        pytest.param("pruefschritte", "pruefschritten", id="stem-plus-en"),
+        pytest.param("kunden", "kunde", id="fallback-to-shorter-ending"),
+        pytest.param("kunden", "kundes", id="fallback-stem-plus-ending"),
+        pytest.param("werten", "werte", id="fallback-to-shorter-ending-2"),
+    ],
+)
+def test_inflected_query_token_matches_its_stem(query_token: str, text_token: str) -> None:
+    """Issue #806: a query word longer than the form in the text (plural, genitive) still matches."""
+    assert search._token_matches(query_token, text_token)
+
+
+@pytest.mark.parametrize(
+    ("query_token", "text_token"),
+    [
+        pytest.param("kuendigungen", "kuendigungstermin", id="stem-is-no-prefix"),
+        pytest.param("zaehlers", "zaehlpunkt", id="stem-is-no-prefix-2"),
+        pytest.param("zaehler", "zaehlpunkt", id="no-er-ending"),
+        pytest.param("zaehler", "zaehl", id="no-er-ending-2"),
+        pytest.param("mabis", "mabi", id="stem-shorter-than-5"),
+        pytest.param("daten", "dat", id="short-word"),
+        pytest.param("anmeldungenen", "anmeldung", id="only-one-ending-cut"),
+        pytest.param("kuendigungen", "kuendigun", id="text-shorter-than-stem"),
+        pytest.param("kunden", "kund", id="stem-under-5-unused-even-with-fallback"),
+        pytest.param("kunden", "kundin", id="fallback-stem-is-no-prefix"),
+        pytest.param("werten", "wertung", id="fallback-stem-is-no-prefix-2"),
+        pytest.param("sonstigen", "sonstiges", id="fallback-only-if-longest-ending-is-too-short"),
+    ],
+)
+def test_inflected_query_token_negatives(query_token: str, text_token: str) -> None:
+    """Issue #806: the stem must match the whole text word (plus at most one ending), it is no new prefix."""
+    assert not search._token_matches(query_token, text_token)
+
+
+def test_existing_rules_unchanged() -> None:
+    assert search._token_matches("anmeld", "anmeldung")
+    assert search._token_matches("status", "status")
+    assert not search._token_matches("anm", "anmeldung")
+
+
+def test_status_is_the_boundary_case() -> None:
+    """'status' -> stem 'statu' (exactly 5 characters) is used; it finds no other real word, see the real-data test."""
+    assert search._token_matches("status", "statu")
+    assert not search._token_matches("status", "statut")
+    assert not search._token_matches("status", "staturen")
+
+
+def test_inflected_query_on_fixture(store: EbdStore) -> None:
+    assert "E_0622" in _codes(_search(store, "Marktlokationen Anmeldungen ablehnbaren"))
 
 
 def test_all_tokens_must_match(store: EbdStore) -> None:

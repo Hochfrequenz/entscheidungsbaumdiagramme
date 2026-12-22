@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "20.19"
+          node-version: "22"
           cache: "npm"
 
       - name: Update lock file to keep package.json and package-lock.json in sync

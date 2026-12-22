@@ -4,7 +4,7 @@
 ![Formatting status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/formatting.yml/badge.svg)
 ![Building status badge](https://github.com/Hochfrequenz/entscheidungsbaumdiagramme/actions/workflows/building.yml/badge.svg)
 
-Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` (rolling out, see [hf-apps-collection#31](https://github.com/Hochfrequenz/hf-apps-collection/issues/31); [details](#-mcp-server))
+Production: [`ebd.hochfrequenz.app`](https://ebd.hochfrequenz.app) · Staging: [`ebd-stage.hochfrequenz.app`](https://ebd-stage.hochfrequenz.app) · MCP server: `https://ebd.hochfrequenz.app/mcp` ([details](#-mcp-server))
 
 ### ⚙️ Setting up development environment
 
@@ -68,16 +68,12 @@ flowchart TD
     hf-apps-collection| H("ebd.hochfrequenz.app")
     M -.->|/mcp, rolling out| S
     M -.->|/mcp, rolling out| H
-    C -.->|legacy Azure Static Web App:
-    push to main| E("ebd.stage.hochfrequenz.de")
 ```
 
 > The app runs as a container on the self-hosted
 > [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection) platform (stacks `ebd` and
-> `ebd-stage`); image updates are pull requests there. The old production hostname
-> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`. The Azure Static Web App workflows still
-> run until the migration off Azure is finished: PR previews, pushes to `main` to
-> `ebd.stage.hochfrequenz.de`, and releases to the old production Static Web App behind that redirect.
+> `ebd-stage`); image updates are pull requests there. The hostname
+> `ebd.hochfrequenz.de` redirects to `ebd.hochfrequenz.app`.
 
 ### 🔐 Auth0 authentication
 
@@ -107,8 +103,12 @@ This app is deployed as a container on the self-hosted
 **Releases are cut by publishing a GitHub release**, not by pushing a bare tag. The release's
 _pre-release_ checkbox decides the channel: ticked means a staging image, unticked means production
 and moves `latest`. The formatting, linting and build/e2e workflows must pass first — a release cut
-from an unprotected branch cannot skip them. The workflow prints the image digest to pin in the
-deployment repo.
+from an unprotected branch cannot skip them. The workflow then **deploys it by itself**: it asks
+hf-apps-collection's _Deploy image_ to pin the new tag and digest — the stage stack for a
+pre-release, stage and production for a release — in a PR that merges itself, and Dockhand rolls it
+out within five minutes. The MCP server (`mcp-vX.Y.Z` releases) does the same for its own image. How
+that works, how to hold a release back and how to roll back:
+[Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
 Image: `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme`.
 
@@ -133,6 +133,19 @@ production, and why `npm run dev` and Cloudflare Pages previews keep working unc
 > forces an empty client ID, so the runtime value cannot be exercised through a plain
 > `localhost:8080` — reach the container under a non-localhost hostname to test it.
 
+**Reichweitenmessung (Umami).** `APP_UMAMI_WEBSITE_ID` is the website id (a UUID) of the app in the
+self-hosted Umami (`https://analytics.hochfrequenz.app`). It is read at runtime only — there is no
+build-time fallback. Empty, unset (the default, also in `static/config.js`) or not a UUID (e.g. a
+placeholder like `changeme`) means the tracker script is not loaded at all. Set it in the stack in
+hf-apps-collection only after the data protection officer has approved the measurement. The hook in
+`src/lib/analytics.ts` drops screen resolution and language, strips every query parameter except
+`formatversion`, `ebd`, `rolle`, `chapter` and `pruefi`, and keeps those only if their value is one
+the app knows (an `EdifactFormatVersion` or `current`, an EBD key like `E_0453`, known roles and
+chapters, a five-digit Prüfidentifikator). An external referrer is reduced to its origin, and a
+pageview whose cleaned url equals the previous one is not sent twice. Users can opt out on
+`/reichweitenmessung/`. The footer link "Reichweitenmessung" and that page only exist while a valid
+id is set: without one the link is hidden and the page sends visitors to the start page.
+
 | File                           | Purpose                                                |
 | ------------------------------ | ------------------------------------------------------ |
 | `Dockerfile`                   | two-stage build: node 20 → nginx                       |
@@ -144,4 +157,4 @@ production, and why `npm run dev` and Cloudflare Pages previews keep working unc
 
 Neben der Website gibt es einen nur lesenden [MCP](https://modelcontextprotocol.io)-Server, der die EBDs direkt in KI-Assistenten (z. B. Claude) verfügbar macht.
 Er liegt in [`mcp/`](mcp/README.md) (Tools, Konfiguration, Datenupdate, Deployment) und wird als eigenes Image `ghcr.io/hochfrequenz/entscheidungsbaumdiagramme-mcp` per Release mit Tag `mcp-v*` veröffentlicht.
-Eine Anleitung für Nutzer steht auf der Seite [`/mcp-info`](https://ebd.hochfrequenz.app/mcp-info/) (erfordert wie die ganze Website die Anmeldung); Server-Adresse: `https://ebd.hochfrequenz.app/mcp`.
+Eine Anleitung für Nutzer steht auf der Seite [`/mcp-info`](https://ebd.hochfrequenz.app/mcp-info/) (ohne Anmeldung lesbar); Server-Adresse: `https://ebd.hochfrequenz.app/mcp`.
