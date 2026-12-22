@@ -421,11 +421,17 @@
       </button>
     </div>
 
+    <!-- On a phone (touch and below 640 px) the hint sits below the diagram, not on it: see <style>. -->
     <div
-      class="absolute bottom-4 left-4 z-10 text-xs text-gray-500 bg-white/80 px-2 py-1 rounded"
+      class="ebdway-hint absolute bottom-4 left-4 z-10 text-xs text-gray-500 bg-white/80 px-2 py-1 rounded"
     >
-      {zoomModifierKey} + Mausrad zum Zoomen, Ziehen zum Verschieben, Ergebnis anklicken:
-      Weg hervorheben
+      <span class="ebdway-hint-default">
+        {zoomModifierKey} + Mausrad zum Zoomen, Ziehen zum Verschieben, Ergebnis anklicken:
+        Weg hervorheben
+      </span>
+      <span class="ebdway-hint-touch">
+        Ziehen: verschieben. Ergebnis antippen: Weg hervorheben.
+      </span>
     </div>
 
     <!-- the live region stays in the DOM so that changes of its content are announced -->
@@ -505,7 +511,7 @@
         on:click={handleClick}
       >
         <div
-          class="ebdway-root min-h-min w-full p-20 flex items-start justify-center"
+          class="ebdway-root min-h-min w-full p-2 sm:p-20 flex items-start justify-center"
           style={transformStyle}
           bind:this={svgContainer}
         >
@@ -541,6 +547,24 @@
 </div>
 
 <style>
+  /* The touch hint: only for a finger on a narrow screen. There it is a line of its own below the
+     frame, so it covers neither the diagram nor its links, and a swipe on it scrolls the page. */
+  .ebdway-hint-touch {
+    display: none;
+  }
+  @media (pointer: coarse) and (max-width: 639.98px) {
+    .ebdway-hint {
+      position: static;
+      order: 1;
+      text-align: center;
+    }
+    .ebdway-hint-default {
+      display: none;
+    }
+    .ebdway-hint-touch {
+      display: inline;
+    }
+  }
   /* The highlight is applied as classes on the live DOM of the inlined SVG, never to svgContent (exports stay plain). */
   .ebdway-root :global(g.node.ebdway-clickable) {
     cursor: pointer;
