@@ -120,7 +120,7 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={root}
-  class="relative shrink-0 self-center max-xl:self-start"
+  class="relative shrink-0 self-center max-xl:self-stretch"
   on:focusout={onFocusout}
 >
   <button
@@ -131,7 +131,7 @@
     aria-label={LABEL}
     title={LABEL}
     on:click={toggle}
-    class="{HEADER_BUTTON} w-12 px-0 mcpword:w-auto mcpword:px-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
+    class="{HEADER_BUTTON} w-12 px-0 mcpword:w-auto mcpword:px-5 max-xl:w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
   >
     <img
       src={asset("companystylesheet/icons/ai.svg")}
@@ -140,7 +140,7 @@
       width="18"
       height="18"
     />
-    <span class="sr-only mcpword:not-sr-only">MCP</span>
+    <span class="sr-only max-xl:not-sr-only mcpword:not-sr-only">MCP</span>
   </button>
   <div
     bind:this={panel}
@@ -148,7 +148,7 @@
     role="dialog"
     aria-label={LABEL}
     hidden={!open}
-    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem] sm:max-xl:left-0 sm:max-xl:right-auto"
+    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]"
   >
     <div class="flex items-center gap-3">
       <code class="min-w-0 flex-1 break-all font-mono text-xs">

@@ -45,6 +45,7 @@
         px-0
         hdrwords:w-auto
         hdrwords:px-5
+        max-xl:w-full
         ring-1
         ring-black/5"
       aria-label="Abmelden"
@@ -52,6 +53,8 @@
     >
       <span class="hidden hdrwords:inline">Abmelden</span>
       <IconLogout />
+      <!-- in the menu the word follows the icon, like in the other rows -->
+      <span class="xl:hidden">Abmelden</span>
     </button>
   {/if}
 </div>
