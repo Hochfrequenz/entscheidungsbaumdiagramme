@@ -52,7 +52,7 @@ async function renderPage(diagramFirst: boolean) {
 
 const mcpButton = () =>
   document.querySelector<HTMLButtonElement>(
-    'button[aria-label="Mit KI-Agent verbinden"]',
+    'button[aria-label="MCP: mit KI-Agent verbinden"]',
   )!;
 const dialog = () => document.querySelector<HTMLDivElement>("#mcp-panel")!;
 
