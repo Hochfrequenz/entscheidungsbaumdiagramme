@@ -126,6 +126,14 @@
     }
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
+    // a finger's click goes to where it went down: a diagram that moved with a shaky tap would
+    // carry a small link away from there. The mouse moves along with what it clicks.
+    if (
+      event.pointerType === "touch" &&
+      !dragged &&
+      Math.hypot(dx, dy) <= tolerance
+    )
+      return;
     translateX = startTranslateX + dx;
     translateY = startTranslateY + dy;
     // capture only now: with capture from pointerdown on, a click would be retargeted to the

@@ -134,6 +134,23 @@ describe("panning the diagram", () => {
     expect(capture).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  // the click goes to where the finger went down, so a link must not move away from it
+  it("does not move under a shaky tap, and pans from beyond the tolerance on", () => {
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 100, 108);
+    expect(translate()).toBe("0px");
+    pointer("pointermove", 100, 109);
+    expect(translate()).toBe("0px, 9px");
+    pointer("pointermove", 100, 103); // back within the tolerance: still a pan
+    expect(translate()).toBe("0px, 3px");
+  });
+
+  it.each(["mouse", "pen"])("follows a %s from the first pixel", (type) => {
+    pointer("pointerdown", 100, 100, { pointerType: type });
+    pointer("pointermove", 101, 100, { pointerType: type });
+    expect(translate()).toBe("1px");
+  });
+
   it("keeps the browser from scrolling the page, but not from pinch zoom", () => {
     expect(wrapper.classList).toContain("touch-none");
     expect(wrapper.classList).toContain(
