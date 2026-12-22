@@ -66,7 +66,8 @@
     }
   }
 
-  // Listens in the capture phase: before the MCP dialog and the diagram handle the key.
+  // Escape closes one layer per press, topmost first: the MCP dialog (its own listener), this
+  // menu, then the highlight in the diagram. Listens in the capture phase, before the diagram.
   function handleKeydown(event: KeyboardEvent) {
     if (event.key !== "Escape" || !isMenuOpen || !isMenuButtonShown()) return;
     // an open MCP dialog closes first
