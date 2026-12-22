@@ -303,7 +303,12 @@
       (dragged ||
         Math.hypot(event.clientX - downX, event.clientY - downY) > tolerance);
     hasDown = false;
-    if (moved) return; // end of a pan
+    if (moved) {
+      // end of a pan: a browser still sends a click for a finger that moved only a little, which
+      // would open a link below it. A click from the keyboard (detail 0) is never the end of a pan.
+      if (event.detail !== 0) event.preventDefault();
+      return;
+    }
     const target = event.target as Element | null;
     if (!target || !graph) return;
     // links inside the diagram (e.g. to another EBD) keep working as links and do not change the highlight
