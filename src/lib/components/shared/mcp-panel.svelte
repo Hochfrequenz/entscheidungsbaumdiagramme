@@ -33,16 +33,42 @@
 
   $: content = buildMcpPanel({ selectedEbd, location });
 
+  // the page's scroll position before and after the dialog was scrolled into view
+  let scrolled: { from: number; to: number } | undefined;
+
   async function toggle() {
-    open = !open;
-    if (!open) return;
+    if (open) {
+      open = false;
+      scrollBack();
+      return;
+    }
+    open = true;
+    scrolled = undefined;
     await tick();
+    // From xl nothing scrolls: the page box is fixed there and could not be scrolled back by hand.
+    if (window.matchMedia("(min-width: 1280px)").matches) return;
     // low in the header menu of a short screen it would open below the screen
+    const from = window.scrollY;
     panel.scrollIntoView?.({ block: "nearest" });
+    scrolled = { from, to: window.scrollY };
+  }
+
+  // Only if the user has not scrolled on since. Not after a press or focus outside: the page
+  // must not move under what is being used there.
+  function scrollBack() {
+    if (
+      scrolled &&
+      scrolled.to !== scrolled.from &&
+      window.scrollY === scrolled.to
+    ) {
+      window.scrollTo(window.scrollX, scrolled.from);
+    }
+    scrolled = undefined;
   }
 
   function closeToButton() {
     open = false;
+    scrollBack();
     button?.focus();
   }
 
@@ -52,9 +78,12 @@
   });
 
   // On the window, not the root: after a click on plain text in the panel the focus is on body.
+  // In the capture phase, and stopping the event: the dialog is the topmost layer, so one Escape
+  // closes it and nothing below (the header menu, the highlight in the diagram).
   function onKeydown(e: KeyboardEvent) {
     if (open && e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
+      e.stopPropagation();
       closeToButton();
     }
   }
@@ -86,7 +115,7 @@
   }
 </script>
 
-<svelte:window on:pointerdown={onPointerdown} on:keydown={onKeydown} />
+<svelte:window on:pointerdown={onPointerdown} on:keydown|capture={onKeydown} />
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
