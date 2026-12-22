@@ -67,12 +67,19 @@ async function createClient(): Promise<Auth0Client> {
   return auth0Client;
 }
 
-async function loginWithRedirect(): Promise<void> {
+/** Redirects to the login provider. Returns false if the login could not be started. */
+async function loginWithRedirect(): Promise<boolean> {
   try {
+    // The attempt at page load may have failed; try again before giving up.
+    if (!auth0Client) {
+      await createClient();
+    }
     const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY) ?? undefined;
     await auth0Client.loginWithRedirect<AppState>({ appState: { returnTo } });
+    return true;
   } catch (e) {
     console.error(e);
+    return false;
   }
 }
 
