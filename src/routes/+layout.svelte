@@ -9,7 +9,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import auth from "$src/auth/authService";
-  import { isAuthenticated } from "$src/store";
+  import { isAuthenticated, loginError } from "$src/store";
 
   let { children }: { children?: Snippet } = $props();
 
@@ -34,6 +34,14 @@
     goto(resolve("/"));
   }
 
+  // Runs after a failed return too: a used or bogus code= must not stay in the URL.
+  function finishLoginReturn(failed: boolean) {
+    if (failed) {
+      loginError.set("return");
+    }
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+
   onMount(async () => {
     // Independent of login, and a no-op unless APP_UMAMI_WEBSITE_ID is set at runtime.
     try {
@@ -43,19 +51,18 @@
     }
 
     let returnTo: string | undefined;
+    // True while a return from the login provider still has to be dealt with.
+    let returnPending =
+      window.location.search.includes("code=") ||
+      window.location.search.includes("state=");
     try {
       await auth.createClient();
 
-      if (
-        window.location.search.includes("code=") ||
-        window.location.search.includes("state=")
-      ) {
-        returnTo = await auth.handleRedirectCallback();
-        window.history.replaceState(
-          {},
-          document.title,
-          window.location.pathname,
-        );
+      if (returnPending) {
+        const result = await auth.handleRedirectCallback();
+        returnPending = false;
+        finishLoginReturn(!result.ok);
+        returnTo = result.ok ? result.returnTo : undefined;
       }
 
       await auth.checkAuth();
@@ -63,6 +70,9 @@
       // A failed auth init counts as logged out: the guard still protects private routes, and
       // public pages render instead of hanging on "Loading...".
       console.error(e);
+      if (returnPending) {
+        finishLoginReturn(true);
+      }
     } finally {
       isLoading = false;
     }

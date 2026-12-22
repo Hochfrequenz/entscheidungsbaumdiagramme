@@ -83,16 +83,23 @@ async function loginWithRedirect(): Promise<boolean> {
   }
 }
 
-/** Completes the login and returns the in-app path the user originally asked for, if any. */
-async function handleRedirectCallback(): Promise<string | undefined> {
+/** returnTo: the in-app path the user originally asked for, if any. */
+type CallbackResult = { ok: true; returnTo?: string } | { ok: false };
+
+/** Completes the login. */
+async function handleRedirectCallback(): Promise<CallbackResult> {
   try {
     const { appState } = await auth0Client.handleRedirectCallback<AppState>();
     await updateAuthStore();
     window.sessionStorage.removeItem(RETURN_TO_KEY);
-    return isSafeReturnTo(appState?.returnTo) ? appState.returnTo : undefined;
+    const returnTo = appState?.returnTo;
+    return {
+      ok: true,
+      returnTo: isSafeReturnTo(returnTo) ? returnTo : undefined,
+    };
   } catch (e) {
     console.error(e);
-    return undefined;
+    return { ok: false };
   }
 }
 
