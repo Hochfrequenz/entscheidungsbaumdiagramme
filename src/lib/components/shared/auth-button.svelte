@@ -12,7 +12,12 @@
   onMount(async () => {
     if (isLoginReturn(window.location.search)) {
       await auth.handleRedirectCallback();
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // history.state is the router's, see removeLoginParameters in +layout.svelte
+      window.history.replaceState(
+        window.history.state,
+        document.title,
+        window.location.pathname,
+      );
     }
 
     await auth.checkAuth();
