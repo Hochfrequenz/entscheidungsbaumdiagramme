@@ -26,6 +26,12 @@
   export let onSectionSelect: (section: string) => void;
 
   let isOpen = false;
+  // the closed panel shows none of its filters, so the button says that there are some
+  $: isMarked =
+    !isOpen &&
+    (selectedRoles.length > 0 ||
+      selectedChapters.length > 0 ||
+      selectedSection !== "");
 
   function togglePanel() {
     isOpen = !isOpen;
@@ -37,11 +43,18 @@
 <div class="inline-block pr-4 max-xl:contents">
   <button
     on:click={togglePanel}
-    class="flex flex-row justify-center items-center gap-2 rounded-full bg-secondary mt-1.5 p-3 transition-opacity duration-200 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-11 h-11 max-xl:shrink-0"
+    aria-label={isMarked ? "Filter (aktiv)" : "Filter"}
+    class="relative flex flex-row justify-center items-center gap-2 rounded-full bg-secondary mt-1.5 p-3 transition-opacity duration-200 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-11 h-11 max-xl:shrink-0"
     class:opacity-30={isDisabled}
     disabled={isDisabled}
   >
     <IconFilter />
+    {#if isMarked}
+      <span
+        class="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-black/70 ring-2 ring-white"
+        data-testid="filter-active"
+      ></span>
+    {/if}
   </button>
 
   {#if isOpen}

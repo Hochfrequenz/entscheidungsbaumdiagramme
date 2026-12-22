@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+// The two search boxes of /ebd (EBD, Prozess) by keyboard, and the mark on the closed filter button.
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
+vi.mock("$app/env", () => ({ browser: true }));
+vi.mock("$app/paths", () => ({
+  asset: (path: string) => `/${path}`,
+  resolve: (path: string) => (path.startsWith("/") ? path : `/${path}`),
+}));
+
+const ebd = (code: string, section: string) => ({
+  name: { ebd_code: code, ebd_name: `${code} Test`, pruefidentifikatoren: [] },
+  meta: {
+    metadata: {
+      ebd_code: code,
+      role: "LF",
+      chapter: "GPKE",
+      section,
+      pruefidentifikatoren: [],
+    },
+  },
+});
+const catalog = [
+  ebd("E_0001", "1.1 Lieferbeginn"),
+  ebd("E_0002", "1.2 Lieferende"),
+  ebd("E_0003", "1.3 Messung"),
+];
+const perVersion = <T>(value: T) => ({ FV2610: value });
+const data = {
+  ebds: perVersion(catalog.map((e) => e.name)),
+  metadata: perVersion(
+    Object.fromEntries(catalog.map((e) => [e.name.ebd_code, e.meta])),
+  ),
+  roles: perVersion(["LF"]),
+  chapters: perVersion(["GPKE"]),
+  formatVersions: [{ code: "FV2610", detailedFormatVersion: "FV2610" }],
+  initialState: {
+    formatVersion: "",
+    ebd: "",
+    roles: [],
+    chapters: [],
+    ebdList: [],
+  },
+};
+
+let mounted: Record<string, unknown> | undefined;
+
+async function settle(ms = 0) {
+  await new Promise((done) => setTimeout(done, ms));
+  flushSync();
+}
+
+async function open(query = "?formatversion=FV2610") {
+  window.history.replaceState(null, "", `/ebd/${query}`);
+  const { default: Page } =
+    (await import("../routes/ebd/+page.svelte")) as unknown as {
+      default: Parameters<typeof mount>[0];
+    };
+  mounted = mount(Page, { target: document.body, props: { data } });
+  flushSync();
+  await settle();
+}
+
+const one = <T extends Element = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+
+async function act(action: () => void) {
+  action();
+  await tick();
+  flushSync();
+}
+async function press(element: Element, key: string, init = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  await act(() => element.dispatchEvent(event));
+  return event;
+}
+const click = (element: HTMLElement) => act(() => element.click());
+const focus = (element: HTMLElement) => act(() => element.focus());
+async function type(input: HTMLInputElement, text: string) {
+  input.value = text;
+  await act(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+}
+
+const filterButton = () => one("div.pr-4 > button");
+const menuButton = () => one('[aria-label="Menü"]');
+const ebdBox = () => one<HTMLInputElement>("#ebd-input");
+const sectionBox = () => one<HTMLInputElement>("#section-search");
+const sectionCross = () =>
+  one('button[aria-label="Prozessfilter zurücksetzen"]');
+const options = (input: HTMLInputElement) => {
+  const list = document.getElementById(
+    input.getAttribute("aria-controls") ?? "",
+  );
+  return [...(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+};
+const active = (input: HTMLInputElement) =>
+  document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
+const text = (element: Element | null) =>
+  element?.textContent?.trim().split(/\s+/)[0];
+
+async function openSection(query?: string) {
+  await open(query);
+  await click(filterButton());
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+});
+
+afterEach(() => {
+  if (mounted) unmount(mounted);
+  mounted = undefined;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+describe.each([
+  ["Prozess", sectionBox, "Lieferbeginn", "Lieferende", "Messung"],
+  ["EBD", ebdBox, "E_0001", "E_0002", "E_0003"],
+])("%s box by keyboard", (_, box, first, second, last) => {
+  it("is a combobox with a listbox of options that are no tab stops", async () => {
+    await openSection();
+    expect(box().getAttribute("role")).toBe("combobox");
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    await focus(box());
+    expect(box().getAttribute("aria-expanded")).toBe("true");
+    expect(options(box()).map(text)).toEqual([first, second, last]);
+    for (const option of options(box())) {
+      expect(option.getAttribute("tabindex")).toBe("-1");
+    }
+  });
+
+  it("moves through the options with the arrow keys and takes one with Enter", async () => {
+    await openSection();
+    await focus(box());
+    expect(active(box())).toBeNull();
+    await press(box(), "ArrowDown");
+    await press(box(), "ArrowDown");
+    expect(text(active(box()))).toBe(second);
+    expect(active(box())!.getAttribute("aria-selected")).toBe("true");
+    await press(box(), "ArrowUp");
+    await press(box(), "ArrowUp");
+    expect(text(active(box()))).toBe(last);
+    await press(box(), "Enter");
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    expect(box().value).toContain(last);
+    expect(document.activeElement).toBe(box());
+    // typing on replaces the value instead of adding to it
+    expect([box().selectionStart, box().selectionEnd]).toEqual([
+      0,
+      box().value.length,
+    ]);
+  });
+
+  it("closes the list on Escape, once, and opens it again with an arrow key", async () => {
+    await openSection();
+    await focus(box());
+    const closing = await press(box(), "Escape");
+    expect(closing.defaultPrevented).toBe(true);
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    expect((await press(box(), "Escape")).defaultPrevented).toBe(false);
+    await press(box(), "ArrowDown");
+    expect(text(active(box()))).toBe(first);
+  });
+
+  it("is a layer of its own above the header menu", async () => {
+    await openSection();
+    await click(menuButton());
+    await focus(box());
+    await press(box(), "Escape");
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    expect(menuButton().getAttribute("aria-expanded")).toBe("true");
+    await press(box(), "Escape");
+    expect(menuButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps the typed text and its clear cross while Tab moves onto the cross", async () => {
+    await openSection();
+    await focus(box());
+    await type(box(), "zzz");
+    const cross = box().parentElement!.querySelector("button")!;
+    await focus(cross);
+    await settle(250);
+    expect(document.activeElement).toBe(cross);
+    expect(box().value).toBe("zzz");
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    await focus(menuButton());
+    await settle(250);
+    expect(box().value).toBe("");
+  });
+
+  it("empties with the cross and keeps the focus in the box", async () => {
+    await openSection();
+    await focus(box());
+    await press(box(), "ArrowDown");
+    await press(box(), "Enter");
+    const cross = box().parentElement!.querySelector("button")!;
+    await focus(cross);
+    await click(cross); // Enter and Space on a button arrive as a click
+    expect(box().value).toBe("");
+    expect(box().placeholder).not.toContain(first);
+    expect(document.activeElement).toBe(box());
+  });
+});
+
+describe("Prozess box: deleting", () => {
+  it("removes the applied section with Backspace in the empty box, not by holding the key", async () => {
+    await openSection();
+    await focus(sectionBox());
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+    await focus(menuButton());
+    await focus(sectionBox());
+    await press(sectionBox(), "Backspace", { repeat: true });
+    expect(sectionBox().placeholder).toBe("Lieferbeginn");
+    await press(sectionBox(), "Backspace");
+    expect(sectionBox().placeholder).toBe("");
+    expect(sectionCross()).toBeNull();
+  });
+});
+
+describe("closed filter button", () => {
+  const mark = () => document.querySelector('[data-testid="filter-active"]');
+  const name = () => filterButton().getAttribute("aria-label");
+
+  it("carries no mark without a filter", async () => {
+    await open();
+    expect(mark()).toBeNull();
+    expect(name()).toBe("Filter");
+  });
+
+  it.each(["rolle=LF", "chapter=GPKE"])(
+    "is marked for a deep link with %s, until the panel opens",
+    async (filter) => {
+      await open(`?formatversion=FV2610&${filter}`);
+      expect(mark()).not.toBeNull();
+      expect(name()).toBe("Filter (aktiv)");
+      await click(filterButton());
+      expect(mark()).toBeNull();
+      expect(name()).toBe("Filter");
+    },
+  );
+
+  it("is marked for an applied section after the panel closes", async () => {
+    await openSection();
+    await focus(sectionBox());
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+    await click(filterButton());
+    expect(mark()).not.toBeNull();
+    expect(name()).toBe("Filter (aktiv)");
+  });
+});

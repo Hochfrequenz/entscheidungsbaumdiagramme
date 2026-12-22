@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { tick } from "svelte";
+
+  import { listboxKey, revealWhenActive } from "#lib/listbox.ts";
   import type { MetaData } from "#lib/types/metadata.ts";
   import { extractSectionHeading } from "#lib/types/metadata.ts";
 
@@ -11,7 +14,12 @@
   // what is typed to search the options; never applied by itself
   let query: string = "";
   let showOptions: boolean = false;
-  let isFocused: boolean = false;
+  let isFocused: boolean = false; // true while the input or its clear cross has the focus
+  let activeIndex: number = -1; // option reached with the arrow keys
+  let widget: HTMLDivElement; // input and clear cross
+  let input: HTMLInputElement;
+  $: isOpen = showOptions && !disabled;
+  $: if (filteredSections) activeIndex = -1;
 
   // the sorted section headings of a Formatversion
   function headings(version: string): string[] {
@@ -40,21 +48,50 @@
     onSelect(section);
   }
 
-  function handleFocus() {
+  const staysInBox = (event: FocusEvent) =>
+    widget.contains(event.relatedTarget as Node | null);
+
+  function handleFocus(event: FocusEvent) {
     isFocused = true;
+    if (staysInBox(event)) return; // back from the clear cross
     showOptions = true;
     query = "";
   }
 
-  function handleBlur() {
-    isFocused = false;
-    setTimeout(() => {
-      showOptions = false;
-    }, 200);
+  function handleBlur(event: FocusEvent) {
+    showOptions = false;
+    activeIndex = -1;
+    if (!staysInBox(event)) isFocused = false;
   }
 
-  function clearInput(event: MouseEvent) {
-    event.preventDefault();
+  async function handleKeydown(event: KeyboardEvent) {
+    // as in a chip field: deleting in the empty box removes what is applied
+    if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      !event.repeat &&
+      !query &&
+      selected
+    ) {
+      onSelect("");
+      return;
+    }
+    const next = listboxKey(
+      event,
+      { open: isOpen, active: activeIndex },
+      filteredSections.length,
+    );
+    if (!next) return;
+    showOptions = next.open;
+    activeIndex = next.active;
+    if (next.pick === undefined) return;
+    handleSelect(filteredSections[next.pick]);
+    await tick(); // the section is in the input
+    input.select(); // typing on replaces it
+  }
+
+  function clearInput() {
+    // by keyboard the focus is on the cross, which goes now
+    if (widget.contains(document.activeElement)) input.focus();
     query = "";
     showOptions = false;
     onSelect("");
@@ -63,8 +100,9 @@
 
 <!-- py-[9.5px] is required to match py-3 of <select> since the browser renders <input> and <select> slightly differently -->
 <div class="flex flex-col items-start mt-2 w-full relative">
-  <div class="relative w-full">
+  <div class="relative w-full" bind:this={widget}>
     <input
+      bind:this={input}
       type="text"
       id="section-search"
       {disabled}
@@ -72,6 +110,15 @@
       on:input={handleInput}
       on:focus={handleFocus}
       on:blur={handleBlur}
+      on:click={() => (showOptions = true)}
+      on:keydown={handleKeydown}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={isOpen}
+      aria-controls={isOpen ? "section-options" : undefined}
+      aria-activedescendant={isOpen && activeIndex >= 0
+        ? `section-options-${activeIndex}`
+        : undefined}
       placeholder={isFocused ? selected : 'z.B. "Lieferbeginn"'}
       class="inline-block border-2 border-white rounded-lg bg-primary py-[15px] px-2 ps-3 pe-10 focus:outline-none w-full placeholder-white disabled:placeholder-opacity-25 text-base leading-relaxed cursor-pointer text-white"
     />
@@ -79,7 +126,9 @@
       <button
         type="button"
         class="absolute right-3 top-1/2 -translate-y-1/2 max-xl:right-0 max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
-        on:mousedown|preventDefault={clearInput}
+        on:mousedown|preventDefault
+        on:click={clearInput}
+        on:blur={handleBlur}
         aria-label="Prozessfilter zurücksetzen"
       >
         <svg
@@ -102,13 +151,29 @@
     Filter: Prozess
   </label>
 
-  {#if showOptions && !disabled}
+  {#if isOpen}
+    <!-- a press in the list leaves the focus in the input -->
     <div
+      id="section-options"
+      role="listbox"
+      aria-label="Prozess"
+      tabindex="-1"
+      on:mousedown|preventDefault
       class="absolute top-full left-0 w-full bg-white border text-black border-gray-200 rounded-b-lg shadow-lg max-h-60 overflow-y-auto z-50 mt-1"
     >
-      {#each filteredSections as section}
+      {#each filteredSections as section, index}
         <button
-          on:mousedown={() => handleSelect(section)}
+          type="button"
+          id="section-options-{index}"
+          role="option"
+          aria-selected={index === activeIndex}
+          tabindex="-1"
+          use:revealWhenActive={index === activeIndex}
+          class:bg-gray-100={index === activeIndex}
+          on:mousedown={() => {
+            handleSelect(section);
+            input.blur(); // a pick by pointer is the end of the search
+          }}
           class="w-full text-left px-4 py-2 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none max-xl:break-words"
         >
           {section}
