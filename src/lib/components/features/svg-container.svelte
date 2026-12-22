@@ -126,6 +126,14 @@
     }
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
+    // a finger's click goes to where it went down: a diagram that moved with a shaky tap would
+    // carry a small link away from there. The mouse moves along with what it clicks.
+    if (
+      event.pointerType === "touch" &&
+      !dragged &&
+      Math.hypot(dx, dy) <= tolerance
+    )
+      return;
     translateX = startTranslateX + dx;
     translateY = startTranslateY + dy;
     // capture only now: with capture from pointerdown on, a click would be retargeted to the
@@ -303,7 +311,12 @@
       (dragged ||
         Math.hypot(event.clientX - downX, event.clientY - downY) > tolerance);
     hasDown = false;
-    if (moved) return; // end of a pan
+    if (moved) {
+      // end of a pan: a browser still sends a click for a finger that moved only a little, which
+      // would open a link below it. A click from the keyboard (detail 0) is never the end of a pan.
+      if (event.detail !== 0) event.preventDefault();
+      return;
+    }
     const target = event.target as Element | null;
     if (!target || !graph) return;
     // links inside the diagram (e.g. to another EBD) keep working as links and do not change the highlight
@@ -416,11 +429,17 @@
       </button>
     </div>
 
+    <!-- On a phone (touch and below 640 px) the hint sits below the diagram, not on it: see <style>. -->
     <div
-      class="absolute bottom-4 left-4 z-10 text-xs text-gray-500 bg-white/80 px-2 py-1 rounded"
+      class="ebdway-hint absolute bottom-4 left-4 z-10 text-xs text-gray-500 bg-white/80 px-2 py-1 rounded"
     >
-      {zoomModifierKey} + Mausrad zum Zoomen, Ziehen zum Verschieben, Ergebnis anklicken:
-      Weg hervorheben
+      <span class="ebdway-hint-default">
+        {zoomModifierKey} + Mausrad zum Zoomen, Ziehen zum Verschieben, Ergebnis anklicken:
+        Weg hervorheben
+      </span>
+      <span class="ebdway-hint-touch">
+        Ziehen: verschieben. Ergebnis antippen: Weg hervorheben.
+      </span>
     </div>
 
     <!-- the live region stays in the DOM so that changes of its content are announced -->
@@ -500,7 +519,7 @@
         on:click={handleClick}
       >
         <div
-          class="ebdway-root min-h-min w-full p-20 flex items-start justify-center"
+          class="ebdway-root min-h-min w-full p-2 sm:p-20 flex items-start justify-center"
           style={transformStyle}
           bind:this={svgContainer}
         >
@@ -536,6 +555,24 @@
 </div>
 
 <style>
+  /* The touch hint: only for a finger on a narrow screen. There it is a line of its own below the
+     frame, so it covers neither the diagram nor its links, and a swipe on it scrolls the page. */
+  .ebdway-hint-touch {
+    display: none;
+  }
+  @media (pointer: coarse) and (max-width: 639.98px) {
+    .ebdway-hint {
+      position: static;
+      order: 1;
+      text-align: center;
+    }
+    .ebdway-hint-default {
+      display: none;
+    }
+    .ebdway-hint-touch {
+      display: inline;
+    }
+  }
   /* The highlight is applied as classes on the live DOM of the inlined SVG, never to svgContent (exports stay plain). */
   .ebdway-root :global(g.node.ebdway-clickable) {
     cursor: pointer;

@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg">
   <g class="node"><title>1</title><text>box</text></g>
+  <a href="#other-ebd"><text>link</text></a>
 </svg>`;
 
 let mounted: Record<string, unknown> | undefined;
 let wrapper: HTMLElement;
 let capture: ReturnType<typeof vi.fn>;
+let Component: Parameters<typeof mount>[0];
 
 beforeEach(async () => {
   vi.stubGlobal(
@@ -23,6 +25,7 @@ beforeEach(async () => {
     (await import("#lib/components/features/svg-container.svelte")) as unknown as {
       default: Parameters<typeof mount>[0];
     };
+  Component = SvgContainer;
   mounted = mount(SvgContainer, {
     target: document.body,
     props: { svgContent: SVG },
@@ -60,6 +63,18 @@ function pointer(
     }),
   );
   flushSync();
+}
+
+function clickLink(x: number, y: number, detail = 1) {
+  const click = new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    detail,
+  });
+  wrapper.querySelector("a text")!.dispatchEvent(click);
+  return click;
 }
 
 const translate = () =>
@@ -119,10 +134,79 @@ describe("panning the diagram", () => {
     expect(capture).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  // the click goes to where the finger went down, so a link must not move away from it
+  it("does not move under a shaky tap, and pans from beyond the tolerance on", () => {
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 100, 108);
+    expect(translate()).toBe("0px");
+    pointer("pointermove", 100, 109);
+    expect(translate()).toBe("0px, 9px");
+    pointer("pointermove", 100, 103); // back within the tolerance: still a pan
+    expect(translate()).toBe("0px, 3px");
+  });
+
+  it.each(["mouse", "pen"])("follows a %s from the first pixel", (type) => {
+    pointer("pointerdown", 100, 100, { pointerType: type });
+    pointer("pointermove", 101, 100, { pointerType: type });
+    expect(translate()).toBe("1px");
+  });
+
   it("keeps the browser from scrolling the page, but not from pinch zoom", () => {
     expect(wrapper.classList).toContain("touch-none");
     expect(wrapper.classList).toContain(
       "supports-[touch-action:pinch-zoom]:touch-pinch-zoom",
     );
+  });
+
+  // a browser still sends a click after a finger moved a little further than our tolerance
+  it.each([
+    ["ends further away", [110]],
+    ["goes out and comes back", [130, 100]],
+  ])("does not follow a link when the finger %s", (_, path) => {
+    pointer("pointerdown", 100, 100);
+    for (const x of path) pointer("pointermove", x, 100);
+    const end = path.at(-1)!;
+    pointer("pointerup", end, 100, { buttons: 0 });
+    expect(clickLink(end, 100).defaultPrevented).toBe(true);
+  });
+
+  it("follows a link after a tap with a little wobble", () => {
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 105, 103);
+    pointer("pointerup", 105, 103, { buttons: 0 });
+    expect(clickLink(105, 103).defaultPrevented).toBe(false);
+  });
+
+  it("follows a link opened with the keyboard after a pan that had no click", () => {
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 150, 150);
+    pointer("pointercancel", 150, 150);
+    // Enter on a link: a click without coordinates and with detail 0
+    expect(clickLink(0, 0, 0).defaultPrevented).toBe(false);
+  });
+
+  it("removes its window listeners when it goes away", () => {
+    unmount(mounted!);
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    mounted = mount(Component, {
+      target: document.body,
+      props: { svgContent: SVG },
+    });
+    flushSync();
+    const listeners = added.mock.calls.filter(([type]) =>
+      ["pointerup", "pointercancel", "keydown"].includes(type),
+    );
+    expect(listeners.map(([type]) => type).sort()).toEqual([
+      "keydown",
+      "pointercancel",
+      "pointerup",
+    ]);
+    unmount(mounted);
+    mounted = undefined;
+    for (const [type, listener] of listeners)
+      expect(removed).toHaveBeenCalledWith(type, listener);
+    added.mockRestore();
+    removed.mockRestore();
   });
 });
