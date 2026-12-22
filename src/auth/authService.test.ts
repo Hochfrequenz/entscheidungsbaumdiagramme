@@ -239,3 +239,16 @@ describe("working storage", () => {
     expect(window.localStorage.getItem("isLoggedIn")).toBe("true");
   });
 });
+
+describe("an expired session", () => {
+  it("is checked although the login flag cannot be removed", async () => {
+    const window = stubStorage();
+    window.localStorage.setItem("isLoggedIn", "true");
+    window.localStorage.removeItem = denied;
+    const auth = await readyAuth();
+    sdk.isAuthenticated.mockResolvedValue(false);
+
+    await expect(auth.checkAuth()).resolves.toBe(true);
+    expect(console.warn).toHaveBeenCalledOnce();
+  });
+});
