@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+// The filters of /ebd: what the panel shows is what the EBD list is filtered by.
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
+vi.mock("$app/env", () => ({ browser: true }));
+vi.mock("$app/paths", () => ({
+  asset: (path: string) => `/${path}`,
+  resolve: (path: string) => (path.startsWith("/") ? path : `/${path}`),
+}));
+
+const ebd = (
+  code: string,
+  role: string,
+  chapter: string,
+  section: string,
+  pruefidentifikatoren: string[] = [],
+) => ({
+  name: { ebd_code: code, ebd_name: `${code} Test`, pruefidentifikatoren },
+  meta: {
+    metadata: {
+      ebd_code: code,
+      role,
+      chapter,
+      section,
+      pruefidentifikatoren: [],
+    },
+  },
+});
+
+// section heading = the text after the number, see extractSectionHeading
+const catalog = [
+  ebd("E_0001", "LF", "GPKE", "1.1 Lieferbeginn", ["55001"]),
+  ebd("E_0002", "NB", "GPKE", "1.2 Lieferbeginn", ["55001"]),
+  ebd("E_0003", "LF", "WiM", "2.1 Lieferende"),
+  ebd("E_0004", "NB", "WiM", "2.2 Lieferende"),
+];
+const byCode = Object.fromEntries(
+  catalog.map((e) => [e.name.ebd_code, e.meta]),
+);
+const versions = ["FV2610", "FV2604"];
+const perVersion = <T>(value: T) =>
+  Object.fromEntries(versions.map((version) => [version, value]));
+const data = {
+  ebds: perVersion(catalog.map((e) => e.name)),
+  metadata: perVersion(byCode),
+  roles: perVersion(["LF", "NB"]),
+  chapters: perVersion(["GPKE", "WiM"]),
+  formatVersions: versions.map((code) => ({
+    code,
+    detailedFormatVersion: code,
+  })),
+  initialState: {
+    formatVersion: "",
+    ebd: "",
+    roles: [],
+    chapters: [],
+    ebdList: [],
+  },
+};
+
+let mounted: Record<string, unknown> | undefined;
+
+async function settle() {
+  await new Promise((done) => setTimeout(done));
+  flushSync();
+}
+
+async function open(query = "?formatversion=FV2610") {
+  window.history.replaceState(null, "", `/ebd/${query}`);
+  const { default: Page } =
+    (await import("../routes/ebd/+page.svelte")) as unknown as {
+      default: Parameters<typeof mount>[0];
+    };
+  mounted = mount(Page, { target: document.body, props: { data } });
+  flushSync();
+  await settle();
+  await togglePanel();
+}
+
+const one = <T extends Element = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+
+async function fire(element: Element, event: Event) {
+  element.dispatchEvent(event);
+  await tick();
+  flushSync();
+}
+const click = (element: Element, type = "click") =>
+  fire(element, new MouseEvent(type, { bubbles: true, cancelable: true }));
+
+const togglePanel = () => click(one("div.pr-4 > button"));
+const reopenPanel = async () => {
+  await togglePanel();
+  await togglePanel();
+};
+
+const sectionInput = () => one<HTMLInputElement>("#section-search");
+const focusSection = () => fire(sectionInput(), new FocusEvent("focus"));
+const blurSection = () => fire(sectionInput(), new FocusEvent("blur"));
+async function typeSection(text: string) {
+  sectionInput().value = text;
+  await fire(sectionInput(), new Event("input", { bubbles: true }));
+}
+async function pickSection(heading: string) {
+  await focusSection();
+  const option = [
+    ...sectionInput().parentElement!.parentElement!.querySelectorAll("button"),
+  ].find((button) => button.textContent?.trim() === heading)!;
+  await click(option, "mousedown");
+  await blurSection();
+}
+const clearSection = () =>
+  click(one('button[aria-label="Prozessfilter zurücksetzen"]'), "mousedown");
+
+async function choose(id: string, value: string) {
+  const select = one<HTMLSelectElement>(`#${id}`);
+  select.value = value;
+  await fire(select, new Event("change", { bubbles: true }));
+}
+const chips = (id: string) =>
+  [...one(`#${id}`).parentElement!.querySelectorAll("button")].map((button) =>
+    button.textContent?.trim(),
+  );
+const removeChip = (id: string) =>
+  click(one(`#${id}`).parentElement!.querySelector("button")!);
+
+// the EBDs the list offers
+async function listed() {
+  const input = one<HTMLInputElement>("#ebd-input");
+  await fire(input, new FocusEvent("focus"));
+  const codes = [
+    ...input.parentElement!.parentElement!.querySelectorAll(
+      ":scope > div:last-child > button > span:first-child",
+    ),
+  ].map((span) => span.textContent!.split(" ")[0]);
+  await fire(input, new FocusEvent("blur"));
+  return codes;
+}
+
+const all = ["E_0001", "E_0002", "E_0003", "E_0004"];
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+});
+
+afterEach(() => {
+  if (mounted) unmount(mounted);
+  mounted = undefined;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+describe("Prozess filter", () => {
+  it("shows the active section after the panel is reopened, and clears it there", async () => {
+    await open();
+    await pickSection("Lieferbeginn");
+    await reopenPanel();
+    expect(sectionInput().value).toBe("Lieferbeginn");
+    expect(await listed()).toEqual(["E_0001", "E_0002"]);
+    await clearSection();
+    expect(sectionInput().value).toBe("");
+    expect(await listed()).toEqual(all);
+  });
+
+  it("keeps showing the section after the box was focused and left", async () => {
+    await open();
+    await pickSection("Lieferbeginn");
+    await focusSection();
+    await blurSection();
+    expect(sectionInput().value).toBe("Lieferbeginn");
+  });
+
+  it("drops typed text that selected nothing", async () => {
+    await open();
+    await pickSection("Lieferbeginn");
+    await focusSection();
+    await typeSection("Liefere");
+    await blurSection();
+    expect(sectionInput().value).toBe("Lieferbeginn");
+    expect(await listed()).toEqual(["E_0001", "E_0002"]);
+  });
+
+  it("names the active section and offers to clear it while the box is searched", async () => {
+    await open();
+    await pickSection("Lieferbeginn");
+    await focusSection();
+    expect(sectionInput().value).toBe("");
+    expect(sectionInput().placeholder).toBe("Lieferbeginn");
+    await clearSection();
+    expect(sectionInput().placeholder).toBe("");
+    expect(await listed()).toEqual(all);
+  });
+
+  it("stays applied when a role or chapter is chosen and removed", async () => {
+    await open();
+    await pickSection("Lieferbeginn");
+    await choose("role-select", "LF");
+    expect(await listed()).toEqual(["E_0001"]);
+    await removeChip("role-select");
+    expect(await listed()).toEqual(["E_0001", "E_0002"]);
+    await choose("chapter-select", "WiM");
+    expect(await listed()).toEqual([]);
+    await reopenPanel();
+    expect(sectionInput().value).toBe("Lieferbeginn");
+    expect(chips("chapter-select")).toEqual(["WiM"]);
+    expect(await listed()).toEqual([]);
+  });
+
+  it("stays applied when the Prüfidentifikator lookup is removed", async () => {
+    await open("?formatversion=FV2610&pruefi=55001");
+    await pickSection("Lieferende");
+    expect(await listed()).toEqual([]);
+    await click(one('[aria-label="Filter Prüfidentifikator entfernen"]'));
+    expect(sectionInput().value).toBe("Lieferende");
+    expect(await listed()).toEqual(["E_0003", "E_0004"]);
+  });
+});
+
+describe("filters and the Formatversion", () => {
+  it("empties every filter shown in the open panel", async () => {
+    await open();
+    await choose("role-select", "LF");
+    await choose("chapter-select", "GPKE");
+    await pickSection("Lieferbeginn");
+    await choose("format-version-select", "FV2604");
+    expect(chips("role-select")).toEqual(["alle"]);
+    expect(chips("chapter-select")).toEqual(["alle"]);
+    expect(sectionInput().value).toBe("");
+    expect(await listed()).toEqual(all);
+  });
+});
+
+describe("filters from the URL (load, reload, Back and Forward)", () => {
+  it("shows and applies role and chapter, also after the panel is reopened", async () => {
+    await open("?formatversion=FV2610&rolle=LF&chapter=WiM");
+    for (let round = 0; round < 2; round++) {
+      expect(chips("role-select")).toEqual(["LF"]);
+      expect(chips("chapter-select")).toEqual(["WiM"]);
+      expect(sectionInput().value).toBe("");
+      expect(await listed()).toEqual(["E_0003"]);
+      await reopenPanel();
+    }
+  });
+});

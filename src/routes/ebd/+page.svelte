@@ -38,13 +38,9 @@
   let selectedChapters: string[] = data.initialState.chapters || [];
   // `?pruefi=` exact lookup: trimmed value of the parameter, null while there is none
   let pruefiParam: string | null = null;
-  // heading of the active section filter (the filter panel keeps no state the page can read)
+  // heading of the active section filter, "" while there is none
   let selectedSection = "";
-  let ebdList: EbdNameExtended[] = filterEbds(
-    selectedFormatVersion,
-    selectedRoles,
-    selectedChapters,
-  );
+  let ebdList: EbdNameExtended[] = [];
 
   let svgContent = "";
   let isLoading = false;
@@ -59,27 +55,16 @@
     selectedResult = "";
   }
 
-  $: if (selectedFormatVersion) {
-    ebdList = filterEbds(
-      selectedFormatVersion,
-      selectedRoles,
-      selectedChapters,
-    );
-  }
-
-  // Rebuild the list when the lookup changes. Only pruefiParam is named here on purpose: this
-  // block only re-runs for the variables it names, and it must not re-run (and re-apply the
-  // section) for role or chapter changes.
-  $: if (pruefiParam !== undefined) rebuildForLookup();
-  function rebuildForLookup() {
-    if (!selectedFormatVersion) return;
-    ebdList = filterEbds(
-      selectedFormatVersion,
-      selectedRoles,
-      selectedChapters,
-      selectedSection || undefined,
-    );
-  }
+  // The only place that builds the list. The filter panel shows these same variables and keeps no
+  // copy of them: what it shows is what is applied. Svelte re-runs this for the variables named
+  // here, so every filter has to be an argument.
+  $: ebdList = filterEbds(
+    selectedFormatVersion,
+    selectedRoles,
+    selectedChapters,
+    selectedSection,
+    pruefiParam,
+  );
 
   function updateURL() {
     // make sure URL updates only if the initial load phase is over
@@ -145,14 +130,6 @@
       selectedChapters = chaptersParam.split(",");
     }
 
-    if (selectedFormatVersion) {
-      ebdList = filterEbds(
-        selectedFormatVersion,
-        selectedRoles,
-        selectedChapters,
-      );
-    }
-
     // single hit: only here, on a deep link; a filter change never selects by itself
     applyLookupToSelection(true);
 
@@ -206,10 +183,9 @@
     selectedEbd = "";
     svgContent = "";
     selectedResult = "";
-    // a new Formatversion removes the lookup; the section input resets itself, so does the state
+    // a new Formatversion removes the lookup and every filter: its values may not exist there
     pruefiParam = null;
     selectedSection = "";
-    ebdList = version ? filterEbds(version, [], []) : [];
     updateURL();
   }
 
@@ -222,59 +198,24 @@
 
   function handleRoleSelect(roles: string[]) {
     selectedRoles = roles;
-    ebdList = selectedFormatVersion
-      ? filterEbds(selectedFormatVersion, roles, selectedChapters)
-      : [];
     applyLookupToSelection();
     updateURL();
   }
 
   function handleChapterSelect(chapters: string[]) {
     selectedChapters = chapters;
-    ebdList = selectedFormatVersion
-      ? filterEbds(selectedFormatVersion, selectedRoles, chapters)
-      : [];
     applyLookupToSelection();
     updateURL();
   }
 
-  function handleSectionSelect(ebdCode: string) {
-    if (!ebdCode) {
-      // reset list of selectable EBD options of ebd-input as soon as filter is cleared
-      selectedSection = "";
-      ebdList = filterEbds(
-        selectedFormatVersion,
-        selectedRoles,
-        selectedChapters,
-      );
-    } else {
-      const formatVersionMetadata = data.metadata[selectedFormatVersion] || {};
-      const section = formatVersionMetadata[ebdCode]?.metadata.section;
-      if (section) {
-        const sectionHeading = extractSectionHeading(section);
-        if (sectionHeading) {
-          selectedSection = sectionHeading;
-          ebdList = filterEbds(
-            selectedFormatVersion,
-            selectedRoles,
-            selectedChapters,
-            sectionHeading,
-          );
-        }
-      }
-    }
+  function handleSectionSelect(section: string) {
+    selectedSection = section;
     applyLookupToSelection();
     updateURL();
   }
 
   function handlePruefiRemove() {
     pruefiParam = null;
-    ebdList = filterEbds(
-      selectedFormatVersion,
-      selectedRoles,
-      selectedChapters,
-      selectedSection || undefined,
-    );
     updateURL();
   }
 
@@ -296,9 +237,19 @@
       error = false;
       selectedResult = "";
     }
-    if (selectSingleHit && !selectedEbd && ebdList.length === 1) {
-      selectedEbd = ebdList[0].ebd_code;
-      selectedResult = "";
+    if (selectSingleHit && !selectedEbd) {
+      // built here: `ebdList` follows only with the next reactive update
+      const hits = filterEbds(
+        selectedFormatVersion,
+        selectedRoles,
+        selectedChapters,
+        selectedSection,
+        pruefiParam,
+      );
+      if (hits.length === 1) {
+        selectedEbd = hits[0].ebd_code;
+        selectedResult = "";
+      }
     }
   }
 
@@ -306,8 +257,8 @@
     formatVersion: string,
     roles: string[],
     chapters: string[],
-    section?: string,
-    pruefi: string | null = pruefiParam,
+    section: string,
+    pruefi: string | null,
   ): EbdNameExtended[] {
     const formatVersionMetadata = data.metadata[formatVersion] || {};
     // the lookup applies in every call, also without role, chapter or section
@@ -384,6 +335,7 @@
     chapters={data.chapters}
     {selectedChapters}
     onChapterSelect={handleChapterSelect}
+    {selectedSection}
     metadata={data.metadata}
     onSectionSelect={handleSectionSelect}
     on:panelToggle={handlePanelToggle}

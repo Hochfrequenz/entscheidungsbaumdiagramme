@@ -5,68 +5,45 @@
   export let metadata: Record<string, Record<string, MetaData>> = {};
   export let formatVersion: string = "";
   export let disabled: boolean = false;
-  export let onSelect: (ebdCode: string) => void;
+  export let selected: string = ""; // the applied section heading, held by the page
+  export let onSelect: (section: string) => void;
 
-  type SectionEntry = {
-    ebdCodes: string[]; // e.g. ["E_001", "E_003"]
-    sectionHeading: string; // e.g. "GPKE"
-  };
-
-  let inputValue: string = "";
-  let sections: SectionEntry[] = [];
-  let filteredSections: SectionEntry[] = [];
+  // what is typed to search the options; never applied by itself
+  let query: string = "";
   let showOptions: boolean = false;
   let isFocused: boolean = false;
 
-  $: if (formatVersion) {
-    const formatVersionMetadata = metadata[formatVersion] || {};
-    const sectionMap = new Map<string, string[]>();
-
-    Object.entries(formatVersionMetadata).forEach(([ebdCode, data]) => {
-      if (data.metadata.section) {
-        const sectionHeading = extractSectionHeading(data.metadata.section);
-        if (!sectionMap.has(sectionHeading)) {
-          sectionMap.set(sectionHeading, []);
-        }
-        sectionMap.get(sectionHeading)!.push(ebdCode);
-      }
-    });
-
-    sections = Array.from(sectionMap.entries())
-      .map(([sectionHeading, ebdCodes]) => ({
-        sectionHeading,
-        ebdCodes,
-      }))
-      .sort((a, b) => a.sectionHeading.localeCompare(b.sectionHeading));
-
-    filteredSections = sections;
-    inputValue = "";
-  } else {
-    sections = [];
-    filteredSections = [];
-    inputValue = "";
+  // the sorted section headings of a Formatversion
+  function headings(version: string): string[] {
+    const all = Object.values(metadata[version] || {})
+      .filter((data) => data.metadata.section)
+      .map((data) => extractSectionHeading(data.metadata.section));
+    return [...new Set(all)].sort((a, b) => a.localeCompare(b));
   }
+
+  $: sections = headings(formatVersion);
+  $: filteredSections = sections.filter((section) =>
+    section.toLowerCase().includes(query.toLowerCase()),
+  );
+  // while the box is searched it holds the query, otherwise the applied section
+  $: inputValue = isFocused ? query : selected;
 
   function handleInput(event: Event) {
     const input = event.target as HTMLInputElement;
-    inputValue = input.value;
-    filteredSections = sections.filter((section) =>
-      section.sectionHeading.toLowerCase().includes(inputValue.toLowerCase()),
-    );
+    query = input.value;
     showOptions = true;
   }
 
-  function handleSelect(section: SectionEntry) {
-    inputValue = section.sectionHeading;
+  function handleSelect(section: string) {
+    query = section;
     showOptions = false;
-    onSelect(section.ebdCodes[0]);
+    onSelect(section);
   }
 
   function handleFocus() {
     isFocused = true;
     showOptions = true;
-    inputValue = "";
-    filteredSections = sections;
+    query = "";
   }
 
   function handleBlur() {
@@ -78,9 +55,8 @@
 
   function clearInput(event: MouseEvent) {
     event.preventDefault();
-    inputValue = "";
+    query = "";
     showOptions = false;
-    filteredSections = sections;
     onSelect("");
   }
 </script>
@@ -92,14 +68,14 @@
       type="text"
       id="section-search"
       {disabled}
-      bind:value={inputValue}
+      value={inputValue}
       on:input={handleInput}
       on:focus={handleFocus}
       on:blur={handleBlur}
-      placeholder={isFocused ? "" : 'z.B. "Lieferbeginn"'}
+      placeholder={isFocused ? selected : 'z.B. "Lieferbeginn"'}
       class="inline-block border-2 border-white rounded-lg bg-primary py-[15px] px-2 ps-3 pe-10 focus:outline-none w-full placeholder-white disabled:placeholder-opacity-25 text-base leading-relaxed cursor-pointer text-white"
     />
-    {#if inputValue && !disabled}
+    {#if (inputValue || selected) && !disabled}
       <button
         type="button"
         class="absolute right-3 top-1/2 -translate-y-1/2 max-xl:right-0 max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
@@ -135,7 +111,7 @@
           on:mousedown={() => handleSelect(section)}
           class="w-full text-left px-4 py-2 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none max-xl:break-words"
         >
-          {section.sectionHeading}
+          {section}
         </button>
       {/each}
     </div>
