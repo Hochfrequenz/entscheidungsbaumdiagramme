@@ -111,6 +111,17 @@ describe.each(BUTTONS)("$word in the header menu", ({ word, path, wide }) => {
     expect(button.classList).toContain("max-xl:w-full");
   });
 
+  it("says its shown words in its accessible name (WCAG 2.5.3)", async () => {
+    isAuthenticated.set(true);
+    const button = await render(path);
+    const name = button.getAttribute("aria-label")!;
+    for (const width of [360, 844, 1279, 1280, 1680, 1880]) {
+      for (const shown of content(button, width)) {
+        if (shown !== "icon") expect(name, `${width}px`).toContain(shown);
+      }
+    }
+  });
+
   it("keeps its content from xl up", async () => {
     isAuthenticated.set(true);
     const button = await render(path);
@@ -118,6 +129,19 @@ describe.each(BUTTONS)("$word in the header menu", ({ word, path, wide }) => {
       expect(content(button, Number(width))).toEqual(expected);
     }
   });
+});
+
+// Between xl and mcpword only the icon shows, so the name has to say what the button does.
+it("names the MCP button speakingly where only its icon shows", async () => {
+  const button = await render("#lib/components/shared/mcp-panel.svelte");
+  expect(content(button, 1280)).toEqual(["icon"]);
+  const name = "MCP: mit KI-Agent verbinden";
+  expect(button.getAttribute("aria-label")).toBe(name);
+  expect(button.getAttribute("title")).toBe(name);
+  // the dialog it opens is called the same
+  expect(
+    document.querySelector('[role="dialog"]')!.getAttribute("aria-label"),
+  ).toBe(name);
 });
 
 // The rows are only full width if the containers around the buttons let them stretch.
@@ -145,7 +169,7 @@ describe("the containers of the header menu rows", () => {
     flushSync();
 
     const mcpRoot = document.querySelector(
-      'button[aria-label="Mit KI-Agent verbinden"]',
+      'button[aria-label="MCP: mit KI-Agent verbinden"]',
     )!.parentElement!;
     expect(mcpRoot.classList).toContain("max-xl:self-stretch");
 
