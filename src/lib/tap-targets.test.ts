@@ -57,6 +57,10 @@ const CROSS_AREA =
 const CHIP_AREA =
   "max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-2";
 
+// a filter chip is 32 px high with a 2 px border; the area is measured from inside the border
+const FILTER_CHIP_AREA =
+  "max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5";
+
 const ebds = ["E_0002", "E_0003", "E_0004"].map((ebd_code) => ({
   ebd_code,
   ebd_name: `${ebd_code} Test`,
@@ -140,6 +144,33 @@ describe("tap targets below xl", () => {
     await tick();
     expectClasses(element('[aria-label="Hervorhebung aufheben"]'), CROSS_AREA);
   });
+
+  it.each([
+    ["role", { roles: { FV2610: ["LF", "NB"] } }],
+    ["chapter", { chapter: { FV2610: ["GPKE", "WiM"] } }],
+  ])(
+    "makes the %s select and its filter chips 40 px to tap",
+    async (kind, options) => {
+      for (const selected of [
+        [],
+        Object.values(Object.values(options)[0])[0],
+      ]) {
+        if (mounted) unmount(mounted);
+        document.body.innerHTML = "";
+        await render(`#lib/components/features/filter-${kind}-select.svelte`, {
+          formatVersion: "FV2610",
+          ...options,
+          selected,
+          onSelect: vi.fn(),
+        });
+        // the select cannot take a ::before; it grows itself, the margin keeps the box as it was
+        expectClasses(element(`#${kind}-select`), "max-xl:h-10 max-xl:-my-2");
+        const chips = document.querySelectorAll("button");
+        expect(chips).toHaveLength(selected.length || 1); // or the "alle" chip
+        for (const chip of chips) expectClasses(chip, FILTER_CHIP_AREA);
+      }
+    },
+  );
 
   it("adds hit areas to the Prüfi chip cross, the Prüfi links and Prozesse, and keeps them apart", async () => {
     window.history.replaceState(
