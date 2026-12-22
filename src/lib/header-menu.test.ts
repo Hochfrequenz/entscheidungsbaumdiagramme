@@ -35,6 +35,27 @@ async function render(props: Record<string, unknown> = {}) {
   await tick();
 }
 
+async function renderPage(diagramFirst: boolean) {
+  const { default: Page } =
+    (await import("./header-menu-fixture.svelte")) as unknown as {
+      default: Parameters<typeof mount>[0];
+    };
+  const onHighlight = vi.fn();
+  mounted = mount(Page, {
+    target: document.body,
+    props: { diagramFirst, onHighlight },
+  });
+  flushSync();
+  await tick();
+  return () => onHighlight.mock.lastCall?.[0] as string;
+}
+
+const mcpButton = () =>
+  document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Mit KI-Agent verbinden"]',
+  )!;
+const dialog = () => document.querySelector<HTMLDivElement>("#mcp-panel")!;
+
 const button = () =>
   document.querySelector<HTMLButtonElement>('button[aria-label="Menü"]')!;
 const isOpen = () => button().getAttribute("aria-expanded") === "true";
@@ -81,17 +102,39 @@ describe("header menu", () => {
     expect(document.activeElement).toBe(button());
   });
 
-  it("leaves Escape to an open dialog first", async () => {
-    await render();
-    await press(button());
-    const dialog = document.createElement("div");
-    dialog.setAttribute("role", "dialog");
-    document.getElementById("header-menu-actions")!.append(dialog);
+  it.each([
+    ["header", false],
+    ["diagram", true],
+  ])(
+    "takes one layer per Escape: MCP dialog, menu, highlight (%s mounted first)",
+    async (_, diagramFirst) => {
+      const highlight = await renderPage(diagramFirst);
+      await press(button());
+      await press(mcpButton());
+      expect(dialog().hidden).toBe(false);
+
+      await escape();
+      expect(dialog().hidden).toBe(true);
+      expect(isOpen()).toBe(true);
+      expect(highlight()).toBe("A01");
+
+      await escape();
+      expect(isOpen()).toBe(false);
+      expect(highlight()).toBe("A01");
+
+      await escape();
+      expect(highlight()).toBe("");
+    },
+  );
+
+  it("closes only the MCP dialog on Escape without the menu (wide header)", async () => {
+    const highlight = await renderPage(false);
+    await press(mcpButton());
     await escape();
-    expect(isOpen()).toBe(true);
-    dialog.hidden = true;
+    expect(dialog().hidden).toBe(true);
+    expect(highlight()).toBe("A01");
     await escape();
-    expect(isOpen()).toBe(false);
+    expect(highlight()).toBe("");
   });
 
   it("closes after previous and next", async () => {
@@ -135,5 +178,57 @@ describe("header menu", () => {
     await press(suggestion, "mousedown");
     expect(onEbdSelect).toHaveBeenLastCalledWith("E_0003");
     expect(isOpen()).toBe(false);
+  });
+});
+
+// jsdom scrolls nothing: scrollIntoView and the scroll position are stand-ins.
+describe("MCP dialog scrolling", () => {
+  let scrollY = 0;
+  const scrollIntoView = vi.fn(() => {
+    scrollY = 71;
+  });
+
+  async function openPanel(isWide: boolean) {
+    scrollY = 0;
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: isWide && query === "(min-width: 1280px)",
+    }));
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrollY);
+    vi.spyOn(window, "scrollTo").mockImplementation(((_: number, y: number) => {
+      scrollY = y;
+    }) as typeof window.scrollTo);
+    await renderPage(false);
+    await press(mcpButton());
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("does not scroll from 1280 px", async () => {
+    await openPanel(true);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Escape", () => escape()],
+    ["its button", () => press(mcpButton())],
+  ])("scrolls back below 1280 px when closed by %s", async (_, close) => {
+    await openPanel(false);
+    expect(scrollY).toBe(71);
+    await close();
+    expect(dialog().hidden).toBe(true);
+    expect(scrollY).toBe(0);
+  });
+
+  it("keeps the position the user scrolled to afterwards", async () => {
+    await openPanel(false);
+    scrollY = 200;
+    await escape();
+    expect(scrollY).toBe(200);
   });
 });
