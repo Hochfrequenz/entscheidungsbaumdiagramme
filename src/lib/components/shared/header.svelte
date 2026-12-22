@@ -35,8 +35,9 @@
   export let chapters: Record<string, string[]> = {};
   export let selectedChapters: string[] = [];
   export let onChapterSelect: (chapters: string[]) => void;
+  export let selectedSection: string = "";
   export let metadata: Record<string, Record<string, MetaData>> = {};
-  export let onSectionSelect: (ebdCode: string) => void;
+  export let onSectionSelect: (section: string) => void;
 
   let hasFormatVersionSelected = selectedFormatVersion !== "";
   $: hasFormatVersionSelected = selectedFormatVersion !== "";
@@ -191,6 +192,7 @@
                 {chapters}
                 {selectedChapters}
                 {onChapterSelect}
+                {selectedSection}
                 {metadata}
                 {onSectionSelect}
                 on:panelToggle={handlePanelToggle}
