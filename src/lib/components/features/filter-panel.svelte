@@ -32,7 +32,7 @@
   }
 </script>
 
-<div class="inline-block pr-4">
+<div class="inline-block pr-4 max-xl:pr-0">
   <button
     on:click={togglePanel}
     class="flex flex-row justify-center items-center gap-2 rounded-full bg-secondary mt-1.5 p-3 transition-opacity duration-200 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-11 h-11"

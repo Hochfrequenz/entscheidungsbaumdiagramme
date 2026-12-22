@@ -113,10 +113,10 @@
       ? 'max-xl:min-h-screen xl:h-screen'
       : 'min-h-screen'}"
   >
-    <!-- Below xl the header is wider than the screen on /ebd: clip it sideways. -->
+    <!-- Below xl the filter overlay of the header menu is wider than the screen: clip it sideways. -->
     <main
       class="flex-grow flex flex-col {isEbdRoute
-        ? 'max-xl:overflow-x-hidden xl:overflow-hidden'
+        ? 'max-xl:overflow-x-clip xl:overflow-hidden'
         : ''}"
     >
       {@render children?.()}

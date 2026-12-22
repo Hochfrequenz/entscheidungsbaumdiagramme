@@ -86,7 +86,7 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={root}
-  class="relative shrink-0 self-center"
+  class="relative shrink-0 self-center max-xl:self-start"
   on:focusout={onFocusout}
 >
   <button
@@ -113,7 +113,7 @@
     role="dialog"
     aria-label={LABEL}
     hidden={!open}
-    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]"
+    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem] sm:max-xl:left-0 sm:max-xl:right-auto"
   >
     <div class="flex items-center gap-3">
       <code class="min-w-0 flex-1 break-all font-mono text-xs">

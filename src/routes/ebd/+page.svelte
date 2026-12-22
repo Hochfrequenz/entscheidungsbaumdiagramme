@@ -389,7 +389,7 @@
     on:panelToggle={handlePanelToggle}
   >
     <svelte:fragment slot="actions">
-      <div class="flex gap-4">
+      <div class="flex gap-4 max-xl:flex-col max-xl:items-start max-xl:gap-3">
         <ResultSelect
           groups={resultGroups}
           selected={selectedResult}
