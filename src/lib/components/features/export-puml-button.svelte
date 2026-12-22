@@ -113,7 +113,7 @@
 {#if isPumlAvailable}
   <button
     on:click={handleExport}
-    class="{HEADER_BUTTON} transition-opacity duration-200 px-4 hdrwords:min-w-[150px] hdrwords:px-5"
+    class="{HEADER_BUTTON} transition-opacity duration-200 px-4 hdrwords:min-w-[150px] hdrwords:px-5 max-xl:w-full"
     aria-label="Export PUML"
     title="Export PUML"
     class:opacity-30={isDisabled || !isExportReady}
@@ -124,8 +124,8 @@
       {remainingSeconds} s
     {:else}
       <IconDownload />
-      <span class="hdrwords:hidden">PUML</span>
-      <span class="hidden hdrwords:inline">Export PUML</span>
+      <span class="max-xl:hidden hdrwords:hidden">PUML</span>
+      <span class="hidden max-xl:inline hdrwords:inline">Export PUML</span>
     {/if}
   </button>
 {/if}
