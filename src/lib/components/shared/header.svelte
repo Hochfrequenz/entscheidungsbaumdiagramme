@@ -28,6 +28,7 @@
   export let onFormatVersionSelect: (version: string) => void;
   export let ebdList: EbdNameExtended[] = [];
   export let selectedEbd: string = "";
+  export let selectedEbdName: string = "";
   export let onEbdSelect: (ebdCode: string) => void;
   export let roles: Record<string, string[]> = {};
   export let selectedRoles: string[] = [];
@@ -166,7 +167,7 @@
                 ebds={ebdList}
                 disabled={!hasFormatVersionSelected}
                 selectedEbdCode={selectedEbd}
-                formatVersionChanged={hasFormatVersionSelected}
+                {selectedEbdName}
                 onSelect={handleEbdPick}
               />
             </div>

@@ -292,6 +292,10 @@
 
   $: lookup = parsePruefi(pruefiParam);
   $: formatVersionEbds = data.ebds[selectedFormatVersion] || [];
+  // from the unfiltered list: a filter does not take the name away from the selected EBD
+  $: selectedEbdName =
+    formatVersionEbds.find((ebd) => ebd.ebd_code === selectedEbd)?.ebd_name ??
+    "";
   $: message = lookupMessage(lookup, selectedFormatVersion, formatVersionEbds);
   // no count while there is no hit, no mapping or the value is invalid
   $: chipCount =
@@ -328,6 +332,7 @@
     onFormatVersionSelect={handleFormatVersionSelect}
     {ebdList}
     {selectedEbd}
+    {selectedEbdName}
     onEbdSelect={handleEbdInput}
     roles={data.roles}
     {selectedRoles}

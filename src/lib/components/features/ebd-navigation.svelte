@@ -13,8 +13,9 @@
     (ebd) => ebd.ebd_code === selectedEbdCode,
   );
 
-  $: isFirstEbd = currentIndex === 0;
-  $: isLastEbd = currentIndex === currentEbds.length - 1;
+  // an EBD the filters leave out of the list has no neighbour there
+  $: isFirstEbd = currentIndex <= 0;
+  $: isLastEbd = currentIndex === -1 || currentIndex === currentEbds.length - 1;
 
   function handleNavigation(event: MouseEvent): void {
     if (isDisabled) return;
@@ -31,8 +32,6 @@
     ) {
       return;
     }
-
-    if (currentIndex === -1) return;
 
     // set boundaries to disable navigation once the first/last EBD is reached
     if (ebdListIndex === "previousEbd" && isFirstEbd) return;

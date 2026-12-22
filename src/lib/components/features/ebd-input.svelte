@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-
   import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
-  export let ebds: EbdNameExtended[] = [];
+  export let ebds: EbdNameExtended[] = []; // the filtered list to choose from
   export let disabled: boolean = false;
   export let selectedEbdCode: string = "";
-  export let formatVersionChanged = false;
+  // held by the page like the code: the filters may leave the selected EBD out of `ebds`
+  export let selectedEbdName: string = "";
   export let onSelect: (ebdCode: string) => void;
 
   let inputValue: string = ""; // preselected EBD on dynamic routes
@@ -14,46 +13,18 @@
   let filteredEbds: EbdNameExtended[] = ebds; // by default (without filter), the list of filtered EBDs is equivalent to a list containing all fetched EBDs
   let showOptions: boolean = false; // used for setting the visibility state of the window containing the selectable EBDs
   let isFocused: boolean = false; // used for setting the focus state of the EBD input to show/hide the window containing the selectable EBDs
-  let selectedEbdNameExtended: EbdNameExtended | undefined;
 
+  // a new list (filters, Formatversion) starts a new search and leaves the selection alone
   $: {
-    if (formatVersionChanged) {
-      selectedEbdCode = "";
-      selectedEbdNameExtended = undefined;
-      inputValue = "";
-      searchQuery = "";
-      filteredEbds = ebds;
-    }
+    filteredEbds = ebds;
+    searchQuery = "";
   }
 
-  $: {
-    if (ebds) {
-      filteredEbds = ebds;
-      if (!ebds.find((ebd) => ebd.ebd_code === selectedEbdCode)) {
-        selectedEbdCode = "";
-        selectedEbdNameExtended = undefined;
-        inputValue = "";
-        searchQuery = "";
-      }
-    }
+  // the box names the selected EBD unless it is being searched
+  $: if (selectedEbdCode && !isFocused) {
+    inputValue = selectedEbdName || selectedEbdCode;
   }
-
-  function updateSelectedEbdNameExtended() {
-    selectedEbdNameExtended = selectedEbdCode
-      ? ebds.find((ebd) => ebd.ebd_code === selectedEbdCode)
-      : undefined;
-    inputValue = selectedEbdNameExtended?.ebd_name ?? selectedEbdCode;
-  }
-
-  onMount(() => {
-    updateSelectedEbdNameExtended();
-  });
-
-  $: {
-    if (selectedEbdCode && !isFocused) {
-      updateSelectedEbdNameExtended();
-    }
-  }
+  $: if (!selectedEbdCode) inputValue = "";
 
   function matchesSearch(ebd: EbdNameExtended, query: string): boolean {
     const q = query.toUpperCase();
@@ -71,7 +42,6 @@
   }
 
   function handleSelect(ebd: EbdNameExtended) {
-    selectedEbdNameExtended = ebd;
     inputValue = ebd.ebd_name;
     selectedEbdCode = ebd.ebd_code;
     showOptions = false;
@@ -92,8 +62,7 @@
     isFocused = false;
     setTimeout(() => {
       showOptions = false;
-      const selectedInfo = ebds.find((ebd) => ebd.ebd_code === selectedEbdCode);
-      inputValue = selectedInfo?.ebd_name ?? selectedEbdCode;
+      inputValue = selectedEbdName || selectedEbdCode;
     }, 200);
   }
 
@@ -101,7 +70,6 @@
     inputValue = "";
     searchQuery = "";
     selectedEbdCode = "";
-    selectedEbdNameExtended = undefined;
     filteredEbds = ebds;
     isFocused = false;
     showOptions = false;
