@@ -32,10 +32,11 @@
   }
 </script>
 
-<div class="inline-block pr-4">
+<!-- Below xl the box dissolves: button and filters are items of the header's wrapping EBD row. -->
+<div class="inline-block pr-4 max-xl:contents">
   <button
     on:click={togglePanel}
-    class="flex flex-row justify-center items-center gap-2 rounded-full bg-secondary mt-1.5 p-3 transition-opacity duration-200 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-11 h-11"
+    class="flex flex-row justify-center items-center gap-2 rounded-full bg-secondary mt-1.5 p-3 transition-opacity duration-200 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-11 h-11 max-xl:shrink-0"
     class:opacity-30={isDisabled}
     disabled={isDisabled}
   >
@@ -43,9 +44,14 @@
   </button>
 
   {#if isOpen}
-    <div class="absolute left-0 mt-1 px-4 py-6 z-30">
-      <div class="flex gap-4 max-w-[800px] mx-auto">
-        <div class="min-w-[300px] flex-1">
+    <!-- below xl in flow, on a row of its own: an overlay would cover the menu's controls -->
+    <div
+      class="absolute left-0 mt-1 px-4 py-6 z-30 max-xl:static max-xl:min-w-0 max-xl:basis-full max-xl:p-0"
+    >
+      <div
+        class="flex gap-4 max-w-[800px] mx-auto max-xl:max-w-none max-xl:flex-col"
+      >
+        <div class="min-w-[300px] flex-1 max-xl:min-w-0 max-xl:flex-none">
           <FilterRoleSelect
             {isDisabled}
             {formatVersion}
@@ -54,7 +60,7 @@
             initialRoles={selectedRoles}
           />
         </div>
-        <div class="min-w-[300px] flex-1">
+        <div class="min-w-[300px] flex-1 max-xl:min-w-0 max-xl:flex-none">
           <FilterChapterSelect
             {isDisabled}
             {formatVersion}
@@ -63,7 +69,7 @@
             initialChapters={selectedChapters}
           />
         </div>
-        <div class="min-w-[300px] flex-1">
+        <div class="min-w-[300px] flex-1 max-xl:min-w-0 max-xl:flex-none">
           <FilterSectionInput
             {metadata}
             {formatVersion}

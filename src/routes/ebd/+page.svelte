@@ -389,7 +389,7 @@
     on:panelToggle={handlePanelToggle}
   >
     <svelte:fragment slot="actions">
-      <div class="flex gap-4">
+      <div class="flex gap-4 max-xl:flex-col max-xl:items-start max-xl:gap-3">
         <ResultSelect
           groups={resultGroups}
           selected={selectedResult}
@@ -419,7 +419,8 @@
   </Header>
 
   {#if isFilterPanelOpen}
-    <div class="w-full py-12 bg-secondary relative z-10"></div>
+    <!-- room for the filter overlay, which exists from xl up only -->
+    <div class="w-full py-12 bg-secondary relative z-10 max-xl:hidden"></div>
   {/if}
 
   <div class="flex-1 flex flex-col bg-secondary p-4">

@@ -113,10 +113,10 @@
       ? 'max-xl:min-h-screen xl:h-screen'
       : 'min-h-screen'}"
   >
-    <!-- Below xl the header is wider than the screen on /ebd: clip it sideways. -->
+    <!-- Below xl /ebd never scrolls sideways: what is wider than the screen is clipped. -->
     <main
       class="flex-grow flex flex-col {isEbdRoute
-        ? 'max-xl:overflow-x-hidden xl:overflow-hidden'
+        ? 'max-xl:overflow-x-clip xl:overflow-hidden'
         : ''}"
     >
       {@render children?.()}
