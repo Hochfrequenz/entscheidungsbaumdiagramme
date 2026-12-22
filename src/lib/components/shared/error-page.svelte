@@ -9,7 +9,7 @@
   <div
     class="flex flex-grow flex-col overflow-hidden items-center justify-center"
   >
-    <div class="max-w-[50%] w-full">
+    <div class="max-w-full sm:max-w-[50%] w-full">
       <div class="flex flex-wrap flex-row items-center gap-2 py-10">
         <span class="text-xl">
           Der gesuchte Entscheidungsbaum muss erst noch gepflanzt werden.
