@@ -13,7 +13,7 @@ vi.mock("$app/paths", () => ({
 const onEbdSelect = vi.fn();
 let mounted: Record<string, unknown> | undefined;
 
-async function render() {
+async function render(props: Record<string, unknown> = {}) {
   const { default: Header } =
     (await import("#lib/components/shared/header.svelte")) as unknown as {
       default: Parameters<typeof mount>[0];
@@ -28,6 +28,7 @@ async function render() {
       onRoleSelect: vi.fn(),
       onChapterSelect: vi.fn(),
       onSectionSelect: vi.fn(),
+      ...props,
     },
   });
   flushSync();
@@ -91,6 +92,26 @@ describe("header menu", () => {
     dialog.hidden = true;
     await escape();
     expect(isOpen()).toBe(false);
+  });
+
+  it("closes after previous and next", async () => {
+    await render({
+      selectedEbd: "E_0003",
+      ebdList: [
+        { ebd_code: "E_0002", ebd_name: "E_0002 Test" },
+        { ebd_code: "E_0003", ebd_name: "E_0003 Test" },
+        { ebd_code: "E_0004", ebd_name: "E_0004 Test" },
+      ],
+    });
+    for (const [arrow, ebd] of [
+      ["#previousEbd", "E_0002"],
+      ["#nextEbd", "E_0004"],
+    ]) {
+      await press(button());
+      await press(document.querySelector(arrow)!);
+      expect(onEbdSelect).toHaveBeenLastCalledWith(ebd);
+      expect(isOpen()).toBe(false);
+    }
   });
 
   it("closes after an EBD was picked, not after the search was cleared", async () => {

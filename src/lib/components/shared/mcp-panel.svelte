@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
 
   import { CopyButton } from "#lib/components/index.ts";
   import { HEADER_BUTTON } from "#lib/header-button.ts";
@@ -18,6 +18,7 @@
   let open = false;
   let root: HTMLDivElement;
   let button: HTMLButtonElement;
+  let panel: HTMLDivElement;
   let panelId = "mcp-panel";
   let location: { hostname: string; origin: string } = {
     hostname: "",
@@ -32,8 +33,12 @@
 
   $: content = buildMcpPanel({ selectedEbd, location });
 
-  function toggle() {
+  async function toggle() {
     open = !open;
+    if (!open) return;
+    await tick();
+    // low in the header menu of a short screen it would open below the screen
+    panel.scrollIntoView?.({ block: "nearest" });
   }
 
   function closeToButton() {
@@ -109,6 +114,7 @@
     <span class="sr-only mcpword:not-sr-only">MCP</span>
   </button>
   <div
+    bind:this={panel}
     id={panelId}
     role="dialog"
     aria-label={LABEL}

@@ -142,7 +142,7 @@
         <div
           id="header-menu-fields"
           class="xl:contents {isMenuOpen
-            ? 'max-xl:flex max-xl:basis-full max-xl:flex-col max-xl:gap-3 max-xl:pt-4'
+            ? 'max-xl:flex max-xl:min-w-0 max-xl:basis-full max-xl:flex-col max-xl:gap-3 max-xl:pt-4'
             : 'max-xl:hidden'}"
         >
           <div
@@ -154,7 +154,9 @@
               onSelect={onFormatVersionSelect}
             />
           </div>
-          <div class="flex items-center gap-1 pl-[2px] pb-1 min-w-0 max-xl:p-0">
+          <div
+            class="flex items-center gap-1 pl-[2px] pb-1 min-w-0 max-xl:flex-wrap max-xl:p-0"
+          >
             <div
               class="w-[298px] min-w-[120px] hdrwords:min-w-[220px] flex items-center max-xl:w-auto max-xl:min-w-0 max-xl:flex-1"
             >
@@ -166,8 +168,10 @@
                 onSelect={handleEbdPick}
               />
             </div>
-            <div class="flex items-center gap-4 pl-1.5 shrink-0">
-              <div class="pt-2 pr-2">
+            <div
+              class="flex items-center gap-4 pl-1.5 shrink-0 max-xl:contents"
+            >
+              <div class="pt-2 pr-2 max-xl:ml-1.5 max-xl:mr-3">
                 <EbdNavigation
                   currentEbds={ebdList}
                   selectedEbdCode={selectedEbd}
