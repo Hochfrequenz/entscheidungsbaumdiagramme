@@ -101,3 +101,141 @@ describe("handleRedirectCallback", () => {
     });
   });
 });
+
+// Blocked browser storage throws: already on reading `window.localStorage` (access), or only on
+// reading or writing an entry. The login library is mocked here, so these cover our accesses only.
+type Area = "sessionStorage" | "localStorage";
+
+const denied = () => {
+  throw new Error("The operation is insecure.");
+};
+
+const AREAS: [string, Area[]][] = [
+  ["sessionStorage", ["sessionStorage"]],
+  ["localStorage", ["localStorage"]],
+  ["both storages", ["sessionStorage", "localStorage"]],
+];
+const MODES = ["access", "read", "write"] as const;
+
+function memoryStorage() {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+    removeItem: (key: string) => void entries.delete(key),
+  };
+}
+
+function stubStorage(areas: Area[] = [], mode?: (typeof MODES)[number]) {
+  const window = {
+    location: { hostname: "example.test", origin: "http://example.test" },
+    sessionStorage: memoryStorage(),
+    localStorage: memoryStorage(),
+  };
+  for (const area of areas) {
+    if (mode === "access") {
+      Object.defineProperty(window, area, { get: denied });
+    } else if (mode === "read") {
+      window[area].getItem = denied;
+    } else {
+      window[area].setItem = denied;
+      window[area].removeItem = denied;
+    }
+  }
+  vi.stubGlobal("window", window);
+  return window;
+}
+
+const sdk = {
+  loginWithRedirect: vi.fn(),
+  handleRedirectCallback: vi.fn(),
+  isAuthenticated: vi.fn(),
+  getUser: vi.fn(),
+  logout: vi.fn(),
+};
+
+async function readyAuth() {
+  vi.resetAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  sdk.handleRedirectCallback.mockResolvedValue({
+    appState: { returnTo: "/ebd/?pruefi=19204#diagramm" },
+  });
+  sdk.isAuthenticated.mockResolvedValue(true);
+  sdk.getUser.mockResolvedValue({ email: "someone@example.test" });
+  create.mockResolvedValue(sdk as unknown as typeof client);
+  const auth = await loadAuth();
+  await auth.createClient();
+  return auth;
+}
+
+describe.each(AREAS)("blocked %s", (_, areas) => {
+  describe.each(MODES)("on %s", (mode) => {
+    it("remembering the return path does not throw", async () => {
+      stubStorage(areas, mode);
+      const auth = await readyAuth();
+
+      expect(() => auth.rememberReturnTo("/ebd/?a=1#b")).not.toThrow();
+    });
+
+    it("still starts the login", async () => {
+      stubStorage(areas, mode);
+      const auth = await readyAuth();
+
+      await expect(auth.loginWithRedirect()).resolves.toBe(true);
+    });
+
+    it("completes a return from the login", async () => {
+      stubStorage(areas, mode);
+      const auth = await readyAuth();
+
+      await expect(auth.handleRedirectCallback()).resolves.toEqual({
+        ok: true,
+        returnTo: "/ebd/?pruefi=19204#diagramm",
+      });
+    });
+
+    it("checks the session without throwing", async () => {
+      stubStorage(areas, mode);
+      const auth = await readyAuth();
+
+      // Only a readable flag of an earlier login counts; blocked storage never logs anyone in.
+      await expect(auth.checkAuth()).resolves.toBe(false);
+      expect(sdk.isAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it("gets as far as the library's logout", async () => {
+      stubStorage(areas, mode);
+      const auth = await readyAuth();
+
+      await auth.logout();
+
+      expect(sdk.logout).toHaveBeenCalledOnce();
+    });
+  });
+});
+
+describe("working storage", () => {
+  it("hands the remembered deep link to the login", async () => {
+    stubStorage();
+    const auth = await readyAuth();
+
+    auth.rememberReturnTo("/ebd/?pruefi=19204#diagramm");
+    await auth.loginWithRedirect();
+
+    expect(sdk.loginWithRedirect).toHaveBeenCalledWith({
+      appState: { returnTo: "/ebd/?pruefi=19204#diagramm" },
+    });
+  });
+
+  it("forgets the path after the return and keeps the login flag", async () => {
+    const window = stubStorage();
+    const auth = await readyAuth();
+
+    auth.rememberReturnTo("/ebd/?pruefi=19204");
+    await auth.handleRedirectCallback();
+
+    expect(window.sessionStorage.getItem("auth:returnTo")).toBeNull();
+    expect(window.localStorage.getItem("isLoggedIn")).toBe("true");
+  });
+});
