@@ -5,13 +5,14 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import auth from "$src/auth/authService";
-  import { isAuthenticated } from "$src/store";
+  import { isAuthenticated, loginError } from "$src/store";
 
   async function checkAuthentication() {
+    loginError.set(null);
     if ($isAuthenticated) {
       goto(resolve("/ebd"));
-    } else {
-      await auth.loginWithRedirect();
+    } else if (!(await auth.loginWithRedirect())) {
+      loginError.set("start");
     }
   }
 </script>
@@ -46,12 +47,20 @@
     <p
       class="flex justify-center text-sm border-secondary pb-3 mb-5 uppercase"
     ></p>
-    <div class="mt-6 sm:mt-10 flex justify-center">
+    <div class="mt-6 sm:mt-10 flex flex-col items-center gap-4">
+      {#if $loginError === "start"}
+        <p role="alert" class="text-center text-red-800">
+          Die Anmeldung konnte nicht gestartet werden. Bitte öffne die Seite
+          über eine sichere Verbindung (https) in einem aktuellen Browser und
+          versuche es noch einmal.
+        </p>
+      {/if}
       <button
         on:click={checkAuthentication}
         class="flex flex-row items-center gap-2 rounded-full bg-primary text-white px-5 py-2 shadow-md no-underline"
       >
-        <IconLogin /> Jetzt öffnen
+        <IconLogin />
+        {$loginError === "start" ? "Erneut versuchen" : "Jetzt öffnen"}
       </button>
     </div>
   </div>
