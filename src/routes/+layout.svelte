@@ -35,9 +35,15 @@
     goto(resolve("/"));
   }
 
-  // Runs after a failed return too: a used or bogus code= must not stay in the URL.
+  // Runs after a failed return too: a used or bogus code= must not stay in the URL. The entry keeps
+  // its state: without it SvelteKit does not render the page again on Back and Forward. Not its own
+  // replaceState: that stores page.url, still with code=, on the entry.
   function removeLoginParameters() {
-    window.history.replaceState({}, document.title, window.location.pathname);
+    window.history.replaceState(
+      window.history.state,
+      document.title,
+      window.location.pathname,
+    );
   }
 
   onMount(async () => {
