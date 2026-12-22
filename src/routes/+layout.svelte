@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import auth from "$src/auth/authService";
+  import { isLoginReturn } from "$src/auth/loginReturn";
   import { isAuthenticated, loginError } from "$src/store";
 
   let { children }: { children?: Snippet } = $props();
@@ -35,10 +36,7 @@
   }
 
   // Runs after a failed return too: a used or bogus code= must not stay in the URL.
-  function finishLoginReturn(failed: boolean) {
-    if (failed) {
-      loginError.set("return");
-    }
+  function removeLoginParameters() {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
 
@@ -52,16 +50,16 @@
 
     let returnTo: string | undefined;
     // True while a return from the login provider still has to be dealt with.
-    let returnPending =
-      window.location.search.includes("code=") ||
-      window.location.search.includes("state=");
+    let returnPending = isLoginReturn(window.location.search);
+    let returnFailed = false;
     try {
       await auth.createClient();
 
       if (returnPending) {
         const result = await auth.handleRedirectCallback();
         returnPending = false;
-        finishLoginReturn(!result.ok);
+        removeLoginParameters();
+        returnFailed = !result.ok;
         returnTo = result.ok ? result.returnTo : undefined;
       }
 
@@ -71,9 +69,15 @@
       // public pages render instead of hanging on "Loading...".
       console.error(e);
       if (returnPending) {
-        finishLoginReturn(true);
+        removeLoginParameters();
+        returnFailed = true;
       }
     } finally {
+      // A stale return URL (restored tab, bookmark) fails for someone who is logged in already:
+      // there is nothing to tell them.
+      if (returnFailed && !$isAuthenticated) {
+        loginError.set("return");
+      }
       isLoading = false;
     }
 
