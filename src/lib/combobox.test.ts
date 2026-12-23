@@ -258,3 +258,120 @@ describe("closed filter button", () => {
     expect(name()).toBe("Filter (aktiv)");
   });
 });
+
+// the focus reaches the input from outside, in every way there is
+const waysIn: [string, (box: HTMLInputElement) => Promise<void>][] = [
+  ["Tab, touch or focus()", (box) => focus(box)],
+  [
+    "a click",
+    async (box) => {
+      await focus(box);
+      await click(box);
+    },
+  ],
+  [
+    "Shift+Tab through the clear cross",
+    async (box) => {
+      await focus(box.parentElement!.querySelector("button")!);
+      await focus(box);
+    },
+  ],
+];
+
+describe.each(waysIn)("coming back by %s", (_, enter) => {
+  it("shows the applied Prozess, not an old search", async () => {
+    await openSection();
+    await focus(sectionBox());
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+    await focus(menuButton());
+    await focus(sectionBox());
+    await type(sectionBox(), "Mess");
+    await focus(menuButton());
+    await enter(sectionBox());
+    expect(sectionBox().value).toBe("");
+    expect(sectionBox().placeholder).toBe("Lieferbeginn");
+    expect(options(sectionBox())).toHaveLength(3);
+  });
+
+  it("opens the EBD list", async () => {
+    await openSection();
+    await focus(ebdBox());
+    await press(ebdBox(), "ArrowDown");
+    await press(ebdBox(), "Enter");
+    await focus(menuButton());
+    await enter(ebdBox());
+    expect(ebdBox().getAttribute("aria-expanded")).toBe("true");
+    expect(options(ebdBox())).toHaveLength(3);
+  });
+});
+
+describe("Prozess box after a choice with Enter", () => {
+  async function choose() {
+    await openSection();
+    await focus(sectionBox());
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+  }
+
+  it("offers all Prozesse again, also after typing to the choice", async () => {
+    await openSection();
+    await focus(sectionBox());
+    await type(sectionBox(), "Mess");
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+    expect(sectionBox().value).toBe("Messung");
+    await press(sectionBox(), "ArrowDown");
+    expect(options(sectionBox()).map(text)).toEqual([
+      "Lieferbeginn",
+      "Lieferende",
+      "Messung",
+    ]);
+  });
+
+  it("removes the Prozess with one Backspace", async () => {
+    await choose();
+    const event = await press(sectionBox(), "Backspace");
+    expect(event.defaultPrevented).toBe(true);
+    expect(sectionBox().value).toBe("");
+    expect(sectionBox().placeholder).toBe("");
+    expect(sectionCross()).toBeNull();
+  });
+});
+
+const notACommand = [
+  { shiftKey: true },
+  { altKey: true },
+  { ctrlKey: true },
+  { metaKey: true },
+  { isComposing: true },
+  { keyCode: 229 }, // composing, as Safari reports the key that ends it
+];
+
+describe.each(notACommand)("a key with %o", (init) => {
+  it.each([
+    ["Prozess", sectionBox],
+    ["EBD", ebdBox],
+  ])("is no command of the %s list", async (_, box) => {
+    await openSection();
+    await focus(box());
+    const arrow = await press(box(), "ArrowDown", init);
+    expect(arrow.defaultPrevented).toBe(false);
+    expect(active(box())).toBeNull();
+    await press(box(), "ArrowDown");
+    expect((await press(box(), "Enter", init)).defaultPrevented).toBe(false);
+    expect((await press(box(), "Escape", init)).defaultPrevented).toBe(false);
+    expect(box().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("does not remove the applied Prozess", async () => {
+    await openSection();
+    await focus(sectionBox());
+    await press(sectionBox(), "ArrowDown");
+    await press(sectionBox(), "Enter");
+    await focus(menuButton());
+    await focus(sectionBox());
+    await press(sectionBox(), "Backspace", init);
+    expect(sectionBox().placeholder).toBe("Lieferbeginn");
+  });
+});

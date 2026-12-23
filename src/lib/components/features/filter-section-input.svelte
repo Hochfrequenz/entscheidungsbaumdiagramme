@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
 
-  import { listboxKey, revealWhenActive } from "#lib/listbox.ts";
+  import { isPlainKey, listboxKey, revealWhenActive } from "#lib/listbox.ts";
   import type { MetaData } from "#lib/types/metadata.ts";
   import { extractSectionHeading } from "#lib/types/metadata.ts";
 
@@ -11,6 +11,8 @@
   export let selected: string = ""; // the applied section heading, held by the page
   export let onSelect: (section: string) => void;
 
+  // what the input holds while it has the focus: a search, or the section just chosen
+  let text: string = "";
   // what is typed to search the options; never applied by itself
   let query: string = "";
   let showOptions: boolean = false;
@@ -33,17 +35,19 @@
   $: filteredSections = sections.filter((section) =>
     section.toLowerCase().includes(query.toLowerCase()),
   );
-  // while the box is searched it holds the query, otherwise the applied section
-  $: inputValue = isFocused ? query : selected;
+  // without the focus it holds the applied section
+  $: inputValue = isFocused ? text : selected;
 
   function handleInput(event: Event) {
     const input = event.target as HTMLInputElement;
+    text = input.value;
     query = input.value;
     showOptions = true;
   }
 
   function handleSelect(section: string) {
-    query = section;
+    text = section;
+    query = ""; // a choice is no search: the list offers everything again
     showOptions = false;
     onSelect(section);
   }
@@ -51,10 +55,13 @@
   const staysInBox = (event: FocusEvent) =>
     widget.contains(event.relatedTarget as Node | null);
 
-  function handleFocus(event: FocusEvent) {
+  function handleFocus() {
+    // back from the clear cross; not so when the focus came in from outside through the cross
+    const wasInBox = isFocused;
     isFocused = true;
-    if (staysInBox(event)) return; // back from the clear cross
+    if (wasInBox) return;
     showOptions = true;
+    text = "";
     query = "";
   }
 
@@ -65,13 +72,17 @@
   }
 
   async function handleKeydown(event: KeyboardEvent) {
-    // as in a chip field: deleting in the empty box removes what is applied
+    // as in a chip field: deleting where nothing is searched (empty box, or the section just
+    // chosen) removes what is applied
     if (
       (event.key === "Backspace" || event.key === "Delete") &&
+      isPlainKey(event) &&
       !event.repeat &&
       !query &&
       selected
     ) {
+      event.preventDefault();
+      text = "";
       onSelect("");
       return;
     }
@@ -92,6 +103,7 @@
   function clearInput() {
     // by keyboard the focus is on the cross, which goes now
     if (widget.contains(document.activeElement)) input.focus();
+    text = "";
     query = "";
     showOptions = false;
     onSelect("");

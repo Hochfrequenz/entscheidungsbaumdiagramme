@@ -59,9 +59,11 @@
   const staysInBox = (event: FocusEvent) =>
     widget.contains(event.relatedTarget as Node | null);
 
-  function handleFocus(event: FocusEvent) {
+  function handleFocus() {
+    // back from the clear cross; not so when the focus came in from outside through the cross
+    const wasInBox = isFocused;
     isFocused = true;
-    if (staysInBox(event)) return; // back from the clear cross
+    if (wasInBox) return;
     showOptions = true;
     inputValue = searchQuery;
     filteredEbds = searchQuery

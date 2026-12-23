@@ -11,12 +11,25 @@ export interface ListboxStep extends ListboxState {
   pick?: number; // index of the option to take
 }
 
+// a key with a modifier, or one that belongs to an input method composing a character (229 where
+// isComposing is not set), is no command
+export const isPlainKey = (event: KeyboardEvent) =>
+  !(
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  );
+
 // What a key does in a list of `count` options; undefined for a key the box leaves alone.
 export function listboxKey(
   event: KeyboardEvent,
   { open, active }: ListboxState,
   count: number,
 ): ListboxStep | undefined {
+  if (!isPlainKey(event)) return;
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   let next: ListboxStep | undefined;
   if (step) {
