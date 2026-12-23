@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { tick } from "svelte";
+
+  import { listboxKey, revealWhenActive } from "#lib/listbox.ts";
   import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
   export let ebds: EbdNameExtended[] = []; // the filtered list to choose from
@@ -12,7 +15,12 @@
   let searchQuery: string = ""; // preserves user's search text across selections
   let filteredEbds: EbdNameExtended[] = ebds; // by default (without filter), the list of filtered EBDs is equivalent to a list containing all fetched EBDs
   let showOptions: boolean = false; // used for setting the visibility state of the window containing the selectable EBDs
-  let isFocused: boolean = false; // used for setting the focus state of the EBD input to show/hide the window containing the selectable EBDs
+  let isFocused: boolean = false; // true while the input or its clear cross has the focus
+  let activeIndex: number = -1; // option reached with the arrow keys
+  let widget: HTMLDivElement; // input and clear cross
+  let input: HTMLInputElement;
+  $: isOpen = showOptions && !disabled;
+  $: if (filteredEbds) activeIndex = -1;
 
   // a new list (filters, Formatversion) starts a new search and leaves the selection alone
   $: {
@@ -48,8 +56,14 @@
     onSelect(ebd.ebd_code);
   }
 
+  const staysInBox = (event: FocusEvent) =>
+    widget.contains(event.relatedTarget as Node | null);
+
   function handleFocus() {
+    // back from the clear cross; not so when the focus came in from outside through the cross
+    const wasInBox = isFocused;
     isFocused = true;
+    if (wasInBox) return;
     showOptions = true;
     inputValue = searchQuery;
     filteredEbds = searchQuery
@@ -57,21 +71,37 @@
       : ebds;
   }
 
-  // closes list of selectable EBDs when removing focus
-  function handleBlur() {
+  // closes the list; typed text goes only when the focus leaves input and clear cross
+  function handleBlur(event: FocusEvent) {
+    showOptions = false;
+    activeIndex = -1;
+    if (staysInBox(event)) return;
     isFocused = false;
-    setTimeout(() => {
-      showOptions = false;
-      inputValue = selectedEbdName || selectedEbdCode;
-    }, 200);
+    inputValue = selectedEbdName || selectedEbdCode;
+  }
+
+  async function handleKeydown(event: KeyboardEvent) {
+    const next = listboxKey(
+      event,
+      { open: isOpen, active: activeIndex },
+      filteredEbds.length,
+    );
+    if (!next) return;
+    showOptions = next.open;
+    activeIndex = next.active;
+    if (next.pick === undefined) return;
+    handleSelect(filteredEbds[next.pick]);
+    await tick(); // the name is in the input
+    input.select(); // typing on replaces it
   }
 
   function clearInput() {
+    // by keyboard the focus is on the cross, which goes now
+    if (widget.contains(document.activeElement)) input.focus();
     inputValue = "";
     searchQuery = "";
     selectedEbdCode = "";
     filteredEbds = ebds;
-    isFocused = false;
     showOptions = false;
     onSelect("");
   }
@@ -79,8 +109,9 @@
 
 <!-- py-[9.5px] is required to match py-3 of <select> since the browser renders <input> and <select> slightly differently -->
 <div class="flex flex-col items-start mt-2 w-full relative">
-  <div class="relative w-full">
+  <div class="relative w-full" bind:this={widget}>
     <input
+      bind:this={input}
       type="text"
       id="ebd-input"
       {disabled}
@@ -88,6 +119,15 @@
       on:input={handleInput}
       on:focus={handleFocus}
       on:blur={handleBlur}
+      on:click={() => (showOptions = true)}
+      on:keydown={handleKeydown}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={isOpen}
+      aria-controls={isOpen ? "ebd-options" : undefined}
+      aria-activedescendant={isOpen && activeIndex >= 0
+        ? `ebd-options-${activeIndex}`
+        : undefined}
       placeholder={isFocused ? "" : "Bitte auswählen"}
       class="inline-block border-2 border-white rounded-lg bg-secondary h-[50px] px-2 ps-3 pe-10 focus:outline-none w-full placeholder-black disabled:placeholder-opacity-25 text-base leading-relaxed cursor-pointer"
     />
@@ -97,6 +137,7 @@
         class="absolute right-3 top-1/2 -translate-y-1/2 max-xl:right-0 max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
         on:mousedown|preventDefault={clearInput}
         on:click={clearInput}
+        on:blur={handleBlur}
         aria-label="Suche zurücksetzen"
       >
         <svg
@@ -119,13 +160,29 @@
     EBD
   </label>
 
-  {#if showOptions && !disabled}
+  {#if isOpen}
+    <!-- a press in the list leaves the focus in the input -->
     <div
+      id="ebd-options"
+      role="listbox"
+      aria-label="EBD"
+      tabindex="-1"
+      on:mousedown|preventDefault
       class="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-b-lg shadow-lg max-h-60 overflow-y-auto z-40 mt-1"
     >
-      {#each filteredEbds as ebd}
+      {#each filteredEbds as ebd, index}
         <button
-          on:mousedown={() => handleSelect(ebd)}
+          type="button"
+          id="ebd-options-{index}"
+          role="option"
+          aria-selected={index === activeIndex}
+          tabindex="-1"
+          use:revealWhenActive={index === activeIndex}
+          class:bg-gray-100={index === activeIndex}
+          on:mousedown={() => {
+            handleSelect(ebd);
+            input.blur(); // a pick by pointer is the end of the search
+          }}
           class="w-full text-left px-4 py-2 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none max-xl:break-words"
         >
           <span>{ebd.ebd_name}</span>
