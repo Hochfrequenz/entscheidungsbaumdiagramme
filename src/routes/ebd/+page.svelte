@@ -142,19 +142,31 @@
     if (pruefiParam !== null) updateURL();
   });
 
+  // the newest load; an answer to an older one is dropped
+  let loadId = 0;
+
+  // no diagram, no error page, and nothing still on its way
+  function clearDiagram() {
+    loadId++;
+    svgContent = "";
+    isLoading = false;
+    error = false;
+    selectedResult = "";
+  }
+
   async function loadSvg() {
     if (!selectedFormatVersion || !selectedEbd) {
-      svgContent = "";
+      clearDiagram();
       return;
     }
 
     if (isMissingEbd(selectedFormatVersion, selectedEbd)) {
-      svgContent = "";
-      isLoading = false;
+      clearDiagram();
       error = true;
       return;
     }
 
+    const id = ++loadId;
     isLoading = true;
     error = false;
     const ebdPath = asset(
@@ -163,16 +175,16 @@
 
     try {
       const response = await fetch(ebdPath);
-      if (!response.ok) {
-        error = true;
-        return;
-      }
-      svgContent = await response.text();
+      const content = response.ok ? await response.text() : "";
+      if (id !== loadId) return;
+      svgContent = content;
+      error = !response.ok;
     } catch {
+      if (id !== loadId) return;
       error = true;
       svgContent = "";
     } finally {
-      isLoading = false;
+      if (id === loadId) isLoading = false;
     }
   }
 
@@ -181,8 +193,7 @@
     selectedRoles = [];
     selectedChapters = [];
     selectedEbd = "";
-    svgContent = "";
-    selectedResult = "";
+    clearDiagram();
     // a new Formatversion removes the lookup and every filter: its values may not exist there
     pruefiParam = null;
     selectedSection = "";
@@ -233,9 +244,7 @@
     );
     if (selectedEbd && !lookupHits.some((e) => e.ebd_code === selectedEbd)) {
       selectedEbd = "";
-      svgContent = "";
-      error = false;
-      selectedResult = "";
+      clearDiagram();
     }
     if (selectSingleHit && !selectedEbd) {
       // built here: `ebdList` follows only with the next reactive update

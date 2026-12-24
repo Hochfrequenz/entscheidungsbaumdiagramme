@@ -323,3 +323,51 @@ describe("EBD box and filters", () => {
     expect(box().value).toBe("");
   });
 });
+
+describe("error page of a missing EBD", () => {
+  const box = () => one<HTMLInputElement>("#ebd-input");
+  const clearBox = () => click(one('[aria-label="Suche zurücksetzen"]'));
+  const errorPage = () =>
+    one('[data-testid="diagram-frame"]').textContent!.includes(
+      "muss erst noch gepflanzt werden",
+    );
+  const lastUrl = async () => {
+    const { goto } = await import("$app/navigation");
+    return vi.mocked(goto).mock.lastCall?.[0] as string;
+  };
+
+  it("goes with the clear cross, and the address drops the EBD", async () => {
+    await open("?formatversion=FV2610&ebd=E_9999");
+    expect(errorPage()).toBe(true);
+    await clearBox();
+    await settle();
+    expect(box().value).toBe("");
+    expect(errorPage()).toBe(false);
+    expect(await lastUrl()).toBe("/ebd/?formatversion=FV2610");
+  });
+
+  it("goes with a change of the Formatversion", async () => {
+    await open("?formatversion=FV2610&ebd=E_9999");
+    await choose("format-version-select", "FV2604");
+    expect(errorPage()).toBe(false);
+  });
+
+  it.each([
+    ["a diagram", { ok: true, text: async () => "<svg></svg>" }],
+    ["a missing one", { ok: false }],
+  ])("stays away when %s arrives after the clear cross", async (_, answer) => {
+    let arrive!: (response: unknown) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((done) => (arrive = done))),
+    );
+    await open("?formatversion=FV2610&ebd=E_0001");
+    await clearBox();
+    arrive(answer);
+    await settle();
+    const frame = one('[data-testid="diagram-frame"]');
+    expect(errorPage()).toBe(false);
+    expect(frame.innerHTML).not.toContain("<svg");
+    expect(frame.textContent).not.toContain("EBD wird geladen");
+  });
+});
