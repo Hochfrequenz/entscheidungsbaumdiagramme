@@ -27,6 +27,12 @@
     );
   }
 
+  // A private page is not shown to a visitor who is not logged in, also not for the moment until
+  // the guard below has brought them to the start page.
+  const isHidden = $derived(
+    !$isAuthenticated && !isPublicPath(page.url.pathname),
+  );
+
   function sendToLandingPage() {
     const { pathname, search, hash } = window.location;
     if (!isPublicPath(pathname)) {
@@ -112,7 +118,7 @@
   const isEbdRoute = $derived(page.url.pathname.startsWith(resolve("/ebd")));
 </script>
 
-{#if isLoading}
+{#if isLoading || isHidden}
   <div class="flex items-center justify-center h-screen">
     <p>Loading...</p>
   </div>
