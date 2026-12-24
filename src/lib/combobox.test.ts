@@ -400,6 +400,19 @@ describe.each([
     expect(region.textContent!.trim()).toBe("");
   });
 
+  it("keeps the focus and the typed text when the message is pressed", async () => {
+    await openSection();
+    await focus(box());
+    await type(box(), "zzz");
+    const pressed = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(() => status().querySelector("p")!.dispatchEvent(pressed));
+    // a prevented mousedown moves no focus (jsdom moves none anyway)
+    expect(pressed.defaultPrevented).toBe(true);
+  });
+
   it("says nothing with a hit", async () => {
     await openSection();
     await focus(box());
@@ -408,5 +421,16 @@ describe.each([
     expect(status().textContent!.trim()).toBe("");
     const list = document.getElementById(box().getAttribute("aria-controls")!);
     expect(list!.classList).not.toContain("hidden");
+  });
+});
+
+describe("EBD box with a list the filters left empty", () => {
+  it("says so before anything is typed", async () => {
+    await open("?formatversion=FV2610&rolle=NB");
+    await focus(ebdBox());
+    expect(ebdBox().value).toBe("");
+    const region =
+      ebdBox().parentElement!.parentElement!.querySelector('[role="status"]')!;
+    expect(region.textContent!.trim()).toBe("Keine Treffer");
   });
 });
