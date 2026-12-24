@@ -352,6 +352,75 @@ describe("error page of a missing EBD", () => {
     expect(errorPage()).toBe(false);
   });
 
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  // the diagram requests stay open until the test answers them, in the order it likes; the export
+  // buttons ask for other files
+  function slowFetch() {
+    const answers: ((response: unknown) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith(".svg")
+          ? new Promise((done) => answers.push(done))
+          : Promise.resolve({ ok: false }),
+      ),
+    );
+    return answers;
+  }
+  const diagram = (id: string) => ({
+    ok: true,
+    text: async () => `<svg id="${id}"></svg>`,
+  });
+  const frame = () => one('[data-testid="diagram-frame"]');
+  const next = () => click(one("#nextEbd").closest("button")!);
+
+  it("keeps the later pick when the answer to the earlier one comes last", async () => {
+    const answers = slowFetch();
+    await open("?formatversion=FV2610&ebd=E_0001");
+    await next();
+    answers[1](diagram("second"));
+    await settle();
+    answers[0](diagram("first"));
+    await settle();
+    expect(frame().innerHTML).toContain('id="second"');
+    expect(frame().innerHTML).not.toContain('id="first"');
+  });
+
+  it("drops the shown diagram when the next one answers with an error", async () => {
+    const answers = slowFetch();
+    await open("?formatversion=FV2610&ebd=E_0001");
+    answers[0](diagram("first"));
+    await settle();
+    await next();
+    answers[1]({ ok: false });
+    await settle();
+    expect(errorPage()).toBe(true);
+    const save = [...document.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Export SVG"),
+    )!;
+    expect(save.disabled).toBe(true);
+  });
+
+  it("drops the EBD from the address when the cross comes before a deep link has loaded", async () => {
+    const { goto } = await import("$app/navigation");
+    const answers = slowFetch();
+    await open("?formatversion=FV2610&ebd=E_0001");
+    vi.mocked(goto).mockClear();
+    await clearBox();
+    answers[0](diagram("first"));
+    await settle();
+    expect(await lastUrl()).toBe("/ebd/?formatversion=FV2610");
+  });
+
   it.each([
     ["a diagram", { ok: true, text: async () => "<svg></svg>" }],
     ["a missing one", { ok: false }],

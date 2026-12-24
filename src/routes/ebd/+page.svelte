@@ -133,13 +133,15 @@
     // single hit: only here, on a deep link; a filter change never selects by itself
     applyLookupToSelection(true);
 
+    const loadedEbd = selectedEbd;
     if (selectedFormatVersion && selectedEbd) {
       await loadSvg();
     }
 
     isInitialLoad = false;
-    // updateURL() returned early until now: write the state the page shows (e.g. the single hit)
-    if (pruefiParam !== null) updateURL();
+    // updateURL() returned early until now: write the state the page shows (e.g. the single hit,
+    // or no EBD after the clear cross during the load)
+    if (pruefiParam !== null || selectedEbd !== loadedEbd) updateURL();
   });
 
   // the newest load; an answer to an older one is dropped
