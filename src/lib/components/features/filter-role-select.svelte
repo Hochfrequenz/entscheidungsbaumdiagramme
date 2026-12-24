@@ -6,7 +6,6 @@
   export let onSelect: (selectedRoles: string[]) => void;
 
   let selectElement: HTMLSelectElement;
-  let isSelectFocused = false;
 
   $: availableRoles = formatVersion ? roles[formatVersion] || [] : [];
 
@@ -27,16 +26,6 @@
   function removePlaceholderChip() {
     onSelect([]);
   }
-
-  function handleFocus() {
-    isSelectFocused = true;
-  }
-
-  function handleBlur() {
-    setTimeout(() => {
-      isSelectFocused = false;
-    }, 200);
-  }
 </script>
 
 <div class="flex flex-col items-start mt-2 w-full relative">
@@ -51,7 +40,7 @@
     <div
       class="border-2 border-white rounded-lg bg-primary p-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap"
     >
-      {#if selected.length === 0 && !isSelectFocused}
+      {#if selected.length === 0}
         <button
           type="button"
           class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white disabled:opacity-25 max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
@@ -95,10 +84,8 @@
         id="role-select"
         bind:this={selectElement}
         on:change={handleSelect}
-        on:focus={handleFocus}
-        on:blur={handleBlur}
         disabled={isDisabled}
-        class="flex-1 min-w-[120px] bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus:outline-none max-xl:h-10 max-xl:-my-2"
+        class="flex-1 min-w-[120px] bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 max-xl:h-10 max-xl:-my-2"
       >
         <option value="" class="hidden"> </option>
         {#each availableRoles as role}

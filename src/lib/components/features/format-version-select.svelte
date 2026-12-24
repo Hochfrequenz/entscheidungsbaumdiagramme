@@ -30,7 +30,7 @@
     id="format-version-select"
     bind:value={selectedVersion}
     on:change={handleSelect}
-    class="inline-block border-2 border-white rounded-lg bg-secondary h-[50px] px-2 ps-3 pe-4 focus:outline-none w-full cursor-pointer text-base leading-relaxed text-ellipsis overflow-hidden whitespace-nowrap"
+    class="inline-block border-2 border-white rounded-lg bg-secondary h-[50px] px-2 ps-3 pe-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 w-full cursor-pointer text-base leading-relaxed text-ellipsis overflow-hidden whitespace-nowrap"
   >
     {#each formatVersions as version}
       <option value={version.code}>{version.detailedFormatVersion}</option>

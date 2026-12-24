@@ -130,7 +130,7 @@
         ? `ebd-options-${activeIndex}`
         : undefined}
       placeholder={isFocused ? "" : "Bitte auswählen"}
-      class="inline-block border-2 border-white rounded-lg bg-secondary h-[50px] px-2 ps-3 pe-10 focus:outline-none w-full placeholder-black disabled:placeholder-opacity-25 text-base leading-relaxed cursor-pointer"
+      class="inline-block border-2 border-white rounded-lg bg-secondary h-[50px] px-2 ps-3 pe-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 w-full placeholder-black disabled:placeholder-opacity-25 text-base leading-relaxed cursor-pointer"
     />
     {#if inputValue && !disabled}
       <button
