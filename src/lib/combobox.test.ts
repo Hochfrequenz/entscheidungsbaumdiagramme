@@ -375,3 +375,38 @@ describe.each(notACommand)("a key with %o", (init) => {
     expect(sectionBox().placeholder).toBe("Lieferbeginn");
   });
 });
+
+describe.each([
+  ["Prozess", sectionBox],
+  ["EBD", ebdBox],
+])("%s box without a hit", (_, box) => {
+  // the live region of this box; it is there before it says something, or nothing is announced
+  const status = () =>
+    box().parentElement!.parentElement!.querySelector('[role="status"]')!;
+
+  it("says so in a live region while the list is open", async () => {
+    await openSection();
+    await focus(box());
+    const region = status();
+    expect(region.textContent!.trim()).toBe("");
+    await type(box(), "zzz");
+    expect(status()).toBe(region);
+    expect(region.textContent!.trim()).toBe("Keine Treffer");
+    expect(options(box())).toHaveLength(0);
+    // no empty frame under the message
+    const list = document.getElementById(box().getAttribute("aria-controls")!);
+    expect(list!.classList).toContain("hidden");
+    await press(box(), "Escape");
+    expect(region.textContent!.trim()).toBe("");
+  });
+
+  it("says nothing with a hit", async () => {
+    await openSection();
+    await focus(box());
+    await type(box(), "zzz");
+    await type(box(), "");
+    expect(status().textContent!.trim()).toBe("");
+    const list = document.getElementById(box().getAttribute("aria-controls")!);
+    expect(list!.classList).not.toContain("hidden");
+  });
+});
