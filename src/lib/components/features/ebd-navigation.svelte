@@ -58,6 +58,7 @@
     class="cursor-pointer max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
     class:opacity-35={isFirstEbd || isDisabled}
     disabled={isDisabled}
+    aria-label="Vorheriges EBD"
   >
     <IconArrow id="previousEbd" />
   </button>
@@ -66,6 +67,7 @@
     class="cursor-pointer max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
     class:opacity-35={isLastEbd || isDisabled}
     disabled={isDisabled}
+    aria-label="Nächstes EBD"
   >
     <IconArrow orientation="rotate-180" id="nextEbd" />
   </button>

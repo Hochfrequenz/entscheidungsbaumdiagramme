@@ -130,7 +130,11 @@ describe("tap targets below xl", () => {
         <g class="edge"><title>Start-&gt;A01</title><path d="M0 0" /></g>
       </svg>`,
     });
-    for (const label of ["Vergrößern", "Verkleinern", "Zoom zurücksetzen"]) {
+    for (const label of [
+      "Vergrößern",
+      "Verkleinern",
+      "100% – Zoom zurücksetzen",
+    ]) {
       expectClasses(
         element(`[aria-label="${label}"]`),
         "max-xl:h-10 max-xl:w-10",
