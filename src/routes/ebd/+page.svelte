@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getCurrentEdifactFormatVersion } from "@hochfrequenz/efoli";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
 
   import {
     AuthButton,
@@ -66,9 +66,13 @@
     pruefiParam,
   );
 
+  // a late answer must not navigate back to a page that was left
+  let isLeft = false;
+  onDestroy(() => (isLeft = true));
+
   function updateURL() {
     // make sure URL updates only if the initial load phase is over
-    if (isInitialLoad) return;
+    if (isInitialLoad || isLeft) return;
 
     const params = new URLSearchParams();
 
