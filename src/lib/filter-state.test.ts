@@ -422,6 +422,30 @@ describe("error page of a missing EBD", () => {
   });
 
   it.each([
+    ["the clear cross", "?formatversion=FV2610&ebd=E_0001", clearBox],
+    ["another pick", "?formatversion=FV2610&ebd=E_0001", next],
+    [
+      "a Prüfidentifikator link",
+      "?formatversion=FV2610&pruefi=55001&ebd=E_0001",
+      undefined,
+    ],
+  ])(
+    "writes no address once the page is left during a deep-link load (%s)",
+    async (_, query, act) => {
+      const { goto } = await import("$app/navigation");
+      const answers = slowFetch();
+      await open(query);
+      await act?.();
+      vi.mocked(goto).mockClear();
+      unmount(mounted!);
+      mounted = undefined;
+      for (const answer of answers) answer(diagram("late"));
+      await settle();
+      expect(goto).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ["a diagram", { ok: true, text: async () => "<svg></svg>" }],
     ["a missing one", { ok: false }],
   ])("stays away when %s arrives after the clear cross", async (_, answer) => {
