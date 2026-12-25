@@ -111,6 +111,24 @@ describe("a page that needs a login", () => {
       expect(shown()).toBe(true);
     },
   );
+
+  // a new route, or one that only looks like a public one, stays private
+  const routes = Object.keys(import.meta.glob("../routes/**/+page.svelte")).map(
+    (file) => file.slice("../routes".length, -"+page.svelte".length),
+  );
+  const PUBLIC = ["/", "/mcp-info/", "/reichweitenmessung/"];
+
+  it.each([
+    ...routes.filter((route) => !PUBLIC.includes(route)),
+    "/mcp-info/mehr/",
+    "/mcp-infos/",
+  ])("is what %s is", async (url) => {
+    vi.spyOn(auth, "checkAuth").mockResolvedValue(false);
+
+    await visit(url);
+
+    expect(shown()).toBe(false);
+  });
 });
 
 describe("Abmelden", () => {
