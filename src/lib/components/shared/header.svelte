@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, setContext } from "svelte";
+  import { writable } from "svelte/store";
 
   import {
     EbdInput,
@@ -9,6 +10,7 @@
     IconLogo,
   } from "#lib/components/index.ts";
   import { hasActiveFilter } from "#lib/filters.ts";
+  import { HEADER_MENU_OPEN } from "#lib/header-menu.ts";
   import { isOpenCombobox } from "#lib/listbox.ts";
   import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
   import { resolve } from "$app/paths";
@@ -54,6 +56,9 @@
   // navigations of the /ebd page itself (Formatversion, filters) leave it open.
   let isMenuOpen = false;
   let menuButton: HTMLButtonElement;
+  const menuOpen = writable(false);
+  setContext(HEADER_MENU_OPEN, menuOpen);
+  $: menuOpen.set(isMenuOpen);
   // the closed menu hides the filter button and its mark, so the menu button says it instead
   $: isMenuMarked =
     !isMenuOpen &&

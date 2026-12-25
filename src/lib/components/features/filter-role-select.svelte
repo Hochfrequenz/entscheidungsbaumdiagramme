@@ -38,7 +38,7 @@
     </label>
 
     <div
-      class="border-2 border-white rounded-lg bg-primary p-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap"
+      class="border-2 border-white rounded-lg bg-primary p-3 flex flex-wrap items-center gap-x-2 gap-y-4 overflow-x-auto whitespace-nowrap"
     >
       {#if selected.length === 0}
         <button

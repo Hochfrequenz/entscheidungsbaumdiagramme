@@ -133,3 +133,17 @@ describe.each([
     expectFocusMark(element(selector));
   });
 });
+
+describe.each([
+  ["role", "#lib/components/features/filter-role-select.svelte"],
+  ["chapter", "#lib/components/features/filter-chapter-select.svelte"],
+])("the %s filter with several chips", (name, path) => {
+  // the chips push the select out of the box unless it may take the next line
+  it("lets the select wrap instead of cutting it off", async () => {
+    await render(path, { onSelect: vi.fn(), selected: ["LF", "NB", "MSB"] });
+
+    const box = element(`#${name}-select`).parentElement!;
+
+    expect(box.classList).toContain("flex-wrap");
+  });
+});

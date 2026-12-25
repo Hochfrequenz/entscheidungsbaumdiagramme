@@ -156,6 +156,45 @@ describe("Abmelden", () => {
     expect(message()).toBeNull();
   });
 
+  it("says that deleting the website data may not reach the login service", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+
+    const text = message()?.textContent?.replace(/\s+/g, " ");
+
+    expect(text).toContain("vielleicht nicht beim Anmeldedienst");
+    expect(text).toContain("gemeinsam genutzten Rechnern");
+  });
+
+  it("gives the focus back to Abmelden when the message is closed", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+    const close = message()!.querySelector("button")!;
+    close.focus();
+
+    close.click();
+    flushSync();
+
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("leaves the focus alone when Abmelden is gone", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+    isAuthenticated.set(false);
+    flushSync();
+    const elsewhere = document.body.appendChild(
+      document.createElement("input"),
+    );
+    elsewhere.focus();
+
+    message()!.querySelector("button")!.click();
+    flushSync();
+
+    expect(message()).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it("remembers the page again after it did not work", async () => {
     sdk.logout.mockRejectedValue(new Error("denied"));
     await press();
@@ -172,5 +211,48 @@ describe("Abmelden", () => {
 
     expect(sdk.logout).toHaveBeenCalledOnce();
     expect(message()).toBeNull();
+  });
+});
+
+describe("Abmelden in the header menu (below xl)", () => {
+  const menu = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Menü"]')!;
+  const message = () => document.querySelector('[role="alert"]');
+
+  async function click(element: HTMLElement) {
+    element.click();
+    await settle();
+    flushSync();
+  }
+
+  const logout = () =>
+    click(document.querySelector<HTMLElement>('[aria-label="Abmelden"]')!);
+
+  beforeEach(async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await auth.createClient();
+    isAuthenticated.set(true);
+    await open("./header-logout-fixture.svelte");
+    await settle();
+  });
+
+  it("drops the message for good when the menu is closed", async () => {
+    await click(menu());
+    await logout();
+    expect(message()).not.toBeNull();
+
+    await click(menu());
+    expect(message()).toBeNull();
+    await click(menu());
+    expect(message()).toBeNull();
+
+    await logout();
+    expect(message()).not.toBeNull();
+  });
+
+  it("shows the message where there is no menu to open", async () => {
+    await logout();
+
+    expect(message()).not.toBeNull();
   });
 });
