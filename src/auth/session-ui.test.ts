@@ -263,22 +263,77 @@ describe("Abmelden in the header menu (below xl)", () => {
     expect(message()).not.toBeNull();
   });
 
-  it("drops the message when the window is narrowed onto the closed menu", async () => {
-    const resize = async (display: string) => {
-      menu().style.display = display;
-      window.dispatchEvent(new Event("resize"));
-      await settle();
-      flushSync();
-    };
-    // from xl: no menu button
-    await resize("none");
+  // jsdom applies no CSS: the menu button is shown unless hidden here, as from xl
+  async function cross(to: "wide" | "narrow") {
+    menu().style.display = to === "wide" ? "none" : "";
+    window.dispatchEvent(new Event("resize"));
+    await settle();
+    flushSync();
+  }
+
+  it("keeps an unread message when the window crosses xl, menu closed", async () => {
+    await cross("wide");
     await logout();
+
+    await cross("narrow");
+    await click(menu());
     expect(message()).not.toBeNull();
 
-    await resize("");
-
-    expect(message()).toBeNull();
     await click(menu());
+    await cross("wide");
+    expect(message()).toBeNull();
+  });
+
+  it("keeps an unread message when the window crosses xl, menu open", async () => {
+    await click(menu());
+    await logout();
+
+    await cross("wide");
+    expect(message()).not.toBeNull();
+
+    await cross("narrow");
+    expect(message()).not.toBeNull();
+  });
+
+  it.each(["its button", "the menu"])(
+    "does not bring back a message closed with %s",
+    async (way) => {
+      await click(menu());
+      await logout();
+      await click(
+        way === "the menu" ? menu() : message()!.querySelector("button")!,
+      );
+
+      await cross("wide");
+      expect(message()).toBeNull();
+      await cross("narrow");
+      if (way !== "the menu") await click(menu());
+      await click(menu());
+      expect(message()).toBeNull();
+    },
+  );
+
+  // the menu stays "open" when the window is widened, where nothing shows that
+  it("keeps the message when an EBD is picked from xl", async () => {
+    await click(menu());
+    await logout();
+    await cross("wide");
+
+    await click(
+      document.querySelector<HTMLElement>('[aria-label="Nächstes EBD"]')!,
+    );
+
+    expect(message()).not.toBeNull();
+  });
+
+  it("drops the message when picking an EBD closes the menu", async () => {
+    await click(menu());
+    await logout();
+
+    await click(
+      document.querySelector<HTMLElement>('[aria-label="Nächstes EBD"]')!,
+    );
+
     expect(message()).toBeNull();
   });
 

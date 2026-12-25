@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount, setContext } from "svelte";
+  import { createEventDispatcher, setContext } from "svelte";
   import { writable } from "svelte/store";
 
   import {
@@ -10,7 +10,7 @@
     IconLogo,
   } from "#lib/components/index.ts";
   import { hasActiveFilter } from "#lib/filters.ts";
-  import { HEADER_MENU_SHOWN } from "#lib/header-menu.ts";
+  import { HEADER_MENU_CLOSES } from "#lib/header-menu.ts";
   import { isOpenCombobox } from "#lib/listbox.ts";
   import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
   import { resolve } from "$app/paths";
@@ -56,13 +56,8 @@
   // navigations of the /ebd page itself (Formatversion, filters) leave it open.
   let isMenuOpen = false;
   let menuButton: HTMLButtonElement;
-  // there is a menu only below xl, which the CSS decides
-  let isNarrow = false;
-  const updateNarrow = () => (isNarrow = isMenuButtonShown());
-  onMount(updateNarrow);
-  const menuShown = writable(true);
-  setContext(HEADER_MENU_SHOWN, menuShown);
-  $: menuShown.set(isMenuOpen || !isNarrow);
+  const menuCloses = writable(0);
+  setContext(HEADER_MENU_CLOSES, menuCloses);
   // the closed menu hides the filter button and its mark, so the menu button says it instead
   $: isMenuMarked =
     !isMenuOpen &&
@@ -72,11 +67,17 @@
     return window.getComputedStyle(menuButton).display !== "none";
   }
 
+  function closeMenu() {
+    isMenuOpen = false;
+    // from xl there is no menu to see closing, though it may still count as open
+    if (isMenuButtonShown()) menuCloses.update((n) => n + 1);
+  }
+
   function handleEbdPick(ebdCode: string) {
     onEbdSelect(ebdCode);
     // the clear cross reports "": nothing was picked
     if (!ebdCode || !isMenuOpen) return;
-    isMenuOpen = false;
+    closeMenu();
     // after the press on a suggestion has moved the focus
     if (isMenuButtonShown()) {
       setTimeout(() => menuButton?.focus({ preventScroll: true }));
@@ -99,12 +100,12 @@
     }
     event.preventDefault();
     event.stopPropagation();
-    isMenuOpen = false;
+    closeMenu();
     menuButton.focus();
   }
 </script>
 
-<svelte:window on:keydown|capture={handleKeydown} on:resize={updateNarrow} />
+<svelte:window on:keydown|capture={handleKeydown} />
 
 <header class="bg-primary">
   <div class="mx-auto">
@@ -139,7 +140,7 @@
           aria-label={isMenuMarked ? "Menü (Filter aktiv)" : "Menü"}
           aria-expanded={isMenuOpen}
           aria-controls="header-menu-fields header-menu-actions"
-          on:click={() => (isMenuOpen = !isMenuOpen)}
+          on:click={() => (isMenuOpen ? closeMenu() : (isMenuOpen = true))}
           class="relative xl:hidden shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-secondary text-black/70 ring-1 ring-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
         >
           <svg

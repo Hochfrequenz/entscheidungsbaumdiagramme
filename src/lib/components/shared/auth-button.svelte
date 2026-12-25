@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { getContext, onMount } from "svelte";
+  import { getContext, onDestroy, onMount } from "svelte";
   import { readable } from "svelte/store";
 
   import { IconLogout } from "#lib/components/index.ts";
-  import { HEADER_MENU_SHOWN, type HeaderMenuShown } from "#lib/header-menu.ts";
+  import {
+    HEADER_MENU_CLOSES,
+    type HeaderMenuCloses,
+  } from "#lib/header-menu.ts";
   import auth from "$src/auth/authService";
   import { isLoginReturn } from "$src/auth/loginReturn";
   import { isAuthenticated } from "$src/store";
@@ -28,12 +31,11 @@
   let logoutFailed = false;
   let logoutButton: HTMLButtonElement | null;
 
-  // The message is hidden with the menu (closed, or the window narrowed onto the closed menu):
-  // dismiss it then, so that it does not come back outdated.
-  const menuShown =
-    getContext<HeaderMenuShown | undefined>(HEADER_MENU_SHOWN) ??
-    readable(true);
-  $: if (!$menuShown) logoutFailed = false;
+  // Closing the menu dismisses the message, so that it does not come back outdated. A window
+  // narrowed onto the closed menu only hides it: it may not have been read yet.
+  const menuCloses =
+    getContext<HeaderMenuCloses | undefined>(HEADER_MENU_CLOSES) ?? readable(0);
+  onDestroy(menuCloses.subscribe(() => (logoutFailed = false)));
 
   async function logout() {
     // taken away first, so that a second failure is announced again
@@ -87,7 +89,7 @@
        screen and scrolls; the padding stops growing with the text size, the words need the room. -->
   <div
     role="alert"
-    class="fixed inset-x-[min(1rem,16px)] bottom-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto break-words rounded-lg bg-white p-[min(1rem,16px)] text-sm text-red-800 shadow-lg ring-1 ring-black/10"
+    class="fixed inset-x-[min(1rem,16px)] bottom-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto overscroll-contain break-words rounded-lg bg-white p-[min(1rem,16px)] text-sm text-red-800 shadow-lg ring-1 ring-black/10"
   >
     <button
       type="button"
