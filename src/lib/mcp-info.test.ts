@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mcpPanelFamily } from "#lib/mcp-panel.ts";
 import { ownMcpUrl } from "#lib/mcp-own-url.ts";
+import { mcpPanelFamily } from "#lib/mcp-panel.ts";
 import { MCP_INFO_QUESTIONS, mcpQuestion } from "#lib/mcp-questions.ts";
 
 import Page from "../routes/mcp-info/+page.svelte";
@@ -91,12 +91,13 @@ describe("the page /mcp-info", () => {
   let mounted: Record<string, unknown>;
   const writeText = vi.fn();
 
-  const all = (selector: string, root: ParentNode = document) => [
+  const all = (selector: string, root: Element | Document = document) => [
     ...root.querySelectorAll<HTMLElement>(selector),
   ];
   const texts = (elements: Element[]) =>
     elements.map((element) => element.textContent!.trim());
-  const copyButtons = (root: ParentNode) => all("button[aria-label]", root);
+  const copyButtons = (root: Element | Document) =>
+    all("button[aria-label]", root);
   const tabs = (list: string) =>
     all(`[role="tablist"][aria-label="${list}"] [role="tab"]`);
   /** Selects the tab and returns its panel. */
