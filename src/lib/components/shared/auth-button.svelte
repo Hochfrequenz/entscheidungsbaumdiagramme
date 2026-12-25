@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { getContext, onDestroy, onMount } from "svelte";
+  import { readable } from "svelte/store";
 
   import { IconLogout } from "#lib/components/index.ts";
+  import {
+    HEADER_MENU_CLOSES,
+    type HeaderMenuCloses,
+  } from "#lib/header-menu.ts";
   import auth from "$src/auth/authService";
   import { isLoginReturn } from "$src/auth/loginReturn";
   import { isAuthenticated } from "$src/store";
@@ -24,17 +29,30 @@
   });
 
   let logoutFailed = false;
+  let logoutButton: HTMLButtonElement | null;
+
+  // Closing the menu dismisses the message, so that it does not come back outdated. A window
+  // narrowed onto the closed menu only hides it: it may not have been read yet.
+  const menuCloses =
+    getContext<HeaderMenuCloses | undefined>(HEADER_MENU_CLOSES) ?? readable(0);
+  onDestroy(menuCloses.subscribe(() => (logoutFailed = false)));
 
   async function logout() {
     // taken away first, so that a second failure is announced again
     logoutFailed = false;
     logoutFailed = !(await auth.logout());
   }
+
+  function closeMessage() {
+    logoutFailed = false;
+    logoutButton?.focus({ preventScroll: true });
+  }
 </script>
 
 <div class="flex items-center gap-4">
   {#if $isAuthenticated}
     <button
+      bind:this={logoutButton}
       on:click={logout}
       class="
         flex
@@ -67,23 +85,25 @@
 </div>
 
 {#if logoutFailed}
-  <!-- fixed: the header row has no room for a sentence -->
+  <!-- fixed: the header row has no room for a sentence. It grows upwards, so it is capped to the
+       screen and scrolls; the padding stops growing with the text size, the words need the room. -->
   <div
     role="alert"
-    class="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-start gap-2 rounded-lg bg-white p-4 text-sm text-red-800 shadow-lg ring-1 ring-black/10"
+    class="fixed inset-x-[min(1rem,16px)] bottom-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto overscroll-contain break-words rounded-lg bg-white p-[min(1rem,16px)] text-sm text-red-800 shadow-lg ring-1 ring-black/10"
   >
-    <p class="min-w-0 flex-1">
-      Abmelden hat nicht geklappt, du bist noch angemeldet. Bitte erlaube der
-      Seite den Browserspeicher und versuche es noch einmal, oder lösche die
-      Website-Daten im Browser.
-    </p>
     <button
       type="button"
       aria-label="Meldung schließen"
-      class="flex h-10 w-10 shrink-0 items-center justify-center rounded text-xl text-black/70 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black/70"
-      on:click={() => (logoutFailed = false)}
+      class="sticky top-0 float-right ml-2 flex h-10 w-10 items-center justify-center rounded bg-white text-xl text-black/70 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black/70"
+      on:click={closeMessage}
     >
       ×
     </button>
+    <p>
+      Abmelden hat nicht geklappt, du bist noch angemeldet. Bitte erlaube der
+      Seite den Browserspeicher und versuche es noch einmal. Website-Daten zu
+      löschen meldet dich hier ab, aber vielleicht nicht beim Anmeldedienst
+      (wichtig an gemeinsam genutzten Rechnern).
+    </p>
   </div>
 {/if}
