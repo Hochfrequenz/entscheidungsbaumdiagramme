@@ -146,6 +146,19 @@ describe("Abmelden", () => {
     expect(get(isAuthenticated)).toBe(false);
   });
 
+  // jsdom has no layout: the position was measured in a browser, this holds what keeps it on screen
+  it("keeps a tall message on the screen and scrollable", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+
+    const box = message()!;
+
+    expect(box.classList).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(box.classList).toContain("overflow-y-auto");
+    // the close button stays in view while the text is scrolled
+    expect(box.querySelector("button")!.classList).toContain("sticky");
+  });
+
   it("lets the message be closed", async () => {
     sdk.logout.mockRejectedValue(new Error("denied"));
     await press();
@@ -248,6 +261,25 @@ describe("Abmelden in the header menu (below xl)", () => {
 
     await logout();
     expect(message()).not.toBeNull();
+  });
+
+  it("drops the message when the window is narrowed onto the closed menu", async () => {
+    const resize = async (display: string) => {
+      menu().style.display = display;
+      window.dispatchEvent(new Event("resize"));
+      await settle();
+      flushSync();
+    };
+    // from xl: no menu button
+    await resize("none");
+    await logout();
+    expect(message()).not.toBeNull();
+
+    await resize("");
+
+    expect(message()).toBeNull();
+    await click(menu());
+    expect(message()).toBeNull();
   });
 
   it("shows the message where there is no menu to open", async () => {

@@ -146,4 +146,34 @@ describe.each([
 
     expect(box.classList).toContain("flex-wrap");
   });
+
+  // one chip can be wider than the box
+  it("lets the text of a long chip wrap", async () => {
+    await render(path, { onSelect: vi.fn(), selected: ["LF"] });
+
+    const chip = element(`#${name}-select`).parentElement!.firstElementChild!;
+
+    for (const wanted of [
+      "max-w-full",
+      "whitespace-normal",
+      "[overflow-wrap:anywhere]",
+    ]) {
+      expect(chip.classList, wanted).toContain(wanted);
+    }
+  });
+
+  // an empty select would otherwise take a line of its own
+  it("asks for little room once all are chosen", async () => {
+    const props = {
+      onSelect: vi.fn(),
+      formatVersion: "FV2610",
+      [name === "role" ? "roles" : "chapter"]: { FV2610: ["LF", "NB"] },
+    };
+    await render(path, { ...props, selected: ["LF", "NB"] });
+
+    const select = element(`#${name}-select`);
+
+    expect(select.classList).toContain("min-w-8");
+    expect(select.classList).not.toContain("min-w-[120px]");
+  });
 });

@@ -8,6 +8,9 @@
   let selectElement: HTMLSelectElement;
 
   $: availableRoles = formatVersion ? roles[formatVersion] || [] : [];
+  $: isExhausted =
+    availableRoles.length > 0 &&
+    availableRoles.every((option) => selected.includes(option));
 
   function handleSelect(event: Event) {
     const select = event.target as HTMLSelectElement;
@@ -43,13 +46,13 @@
       {#if selected.length === 0}
         <button
           type="button"
-          class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white disabled:opacity-25 max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
+          class="inline-flex min-w-0 max-w-full items-center whitespace-normal text-left [overflow-wrap:anywhere] border-2 border-tint rounded-3xl px-3 py-1 text-sm text-white disabled:opacity-25 max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
           on:click={removePlaceholderChip}
           disabled={isDisabled}
         >
           alle
           <svg
-            class="w-4 h-4 ml-1"
+            class="w-4 h-4 ml-1 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -62,13 +65,13 @@
         {#each selected as role}
           <button
             type="button"
-            class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
+            class="inline-flex min-w-0 max-w-full items-center whitespace-normal text-left [overflow-wrap:anywhere] border-2 border-tint rounded-3xl px-3 py-1 text-sm text-white max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
             on:click={() => removeRole(role)}
             disabled={isDisabled}
           >
             {role}
             <svg
-              class="w-4 h-4 ml-1"
+              class="w-4 h-4 ml-1 shrink-0"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -85,7 +88,9 @@
         bind:this={selectElement}
         on:change={handleSelect}
         disabled={isDisabled}
-        class="flex-1 min-w-[120px] bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 max-xl:h-10 max-xl:-my-2"
+        class="flex-1 {isExhausted
+          ? 'min-w-8'
+          : 'min-w-[120px]'} bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70 max-xl:h-10 max-xl:-my-2"
       >
         <option value="" class="hidden"> </option>
         {#each availableRoles as role}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher, setContext } from "svelte";
+  import { createEventDispatcher, onMount, setContext } from "svelte";
   import { writable } from "svelte/store";
 
   import {
@@ -10,7 +10,7 @@
     IconLogo,
   } from "#lib/components/index.ts";
   import { hasActiveFilter } from "#lib/filters.ts";
-  import { HEADER_MENU_OPEN } from "#lib/header-menu.ts";
+  import { HEADER_MENU_SHOWN } from "#lib/header-menu.ts";
   import { isOpenCombobox } from "#lib/listbox.ts";
   import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
   import { resolve } from "$app/paths";
@@ -56,9 +56,13 @@
   // navigations of the /ebd page itself (Formatversion, filters) leave it open.
   let isMenuOpen = false;
   let menuButton: HTMLButtonElement;
-  const menuOpen = writable(false);
-  setContext(HEADER_MENU_OPEN, menuOpen);
-  $: menuOpen.set(isMenuOpen);
+  // there is a menu only below xl, which the CSS decides
+  let isNarrow = false;
+  const updateNarrow = () => (isNarrow = isMenuButtonShown());
+  onMount(updateNarrow);
+  const menuShown = writable(true);
+  setContext(HEADER_MENU_SHOWN, menuShown);
+  $: menuShown.set(isMenuOpen || !isNarrow);
   // the closed menu hides the filter button and its mark, so the menu button says it instead
   $: isMenuMarked =
     !isMenuOpen &&
@@ -100,7 +104,7 @@
   }
 </script>
 
-<svelte:window on:keydown|capture={handleKeydown} />
+<svelte:window on:keydown|capture={handleKeydown} on:resize={updateNarrow} />
 
 <header class="bg-primary">
   <div class="mx-auto">
