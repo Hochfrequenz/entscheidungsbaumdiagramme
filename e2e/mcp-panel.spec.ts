@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   EBD_PAGE,
   expect,
+  LOCAL,
   noSidewaysScroll,
   openEbd,
   test,
@@ -156,9 +157,11 @@ test.describe("the MCP panel", () => {
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
-    await expect(
-      family.getByRole("link", { name: "Einrichten →" }),
-    ).toHaveAttribute("href", /(^|\/)mcp-info\/$/);
+    // where it leads from /ebd/: a relative href would end up below /ebd/
+    const setup = family.getByRole("link", { name: "Einrichten →" });
+    expect(
+      await setup.evaluate((a) => (a as unknown as { href: string }).href),
+    ).toBe(`${LOCAL}/mcp-info/`);
   });
 
   test("asks nothing from the network to open or copy", async ({ page }) => {
@@ -168,14 +171,13 @@ test.describe("the MCP panel", () => {
     page.on("request", (request) => requests.push(request.url()));
 
     await control(page).click();
-    for (const button of await dialog(page)
-      .getByRole("button", { name: "Kopieren" })
-      .all()) {
-      await button.click();
+    // by row: a clicked button is no longer named "Kopieren"
+    const rows = dialog(page).locator(":scope > div");
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      await row.getByRole("button").click();
+      await expect(row.getByRole("button", { name: "Kopiert" })).toBeVisible();
     }
-    await expect(
-      dialog(page).getByRole("button", { name: "Kopiert" }),
-    ).toHaveCount(2);
 
     expect(requests).toEqual([]);
   });

@@ -13,6 +13,8 @@ export const test = base.extend({
     );
     await context.clock.setFixedTime(new Date("2026-12-25T12:00:00+01:00"));
     await use(context);
+    // a route handler may still be fetching when a test ends
+    await context.unrouteAll({ behavior: "ignoreErrors" });
   },
 });
 
