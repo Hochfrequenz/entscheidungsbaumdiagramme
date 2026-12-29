@@ -252,3 +252,24 @@ describe("an expired session", () => {
     expect(console.warn).toHaveBeenCalledOnce();
   });
 });
+
+describe("canStartLoginWithStorage", () => {
+  it.each(["access", "write"] as const)(
+    "is false when sessionStorage is blocked on %s",
+    async (mode) => {
+      stubStorage(["sessionStorage"], mode);
+      const auth = await readyAuth();
+
+      expect(auth.canStartLoginWithStorage()).toBe(false);
+    },
+  );
+
+  // only sessionStorage holds the login's transaction
+  it("is true when localStorage alone is blocked, and leaves nothing behind", async () => {
+    const window = stubStorage(["localStorage"], "access");
+    const auth = await readyAuth();
+
+    expect(auth.canStartLoginWithStorage()).toBe(true);
+    expect(window.sessionStorage.getItem("auth:probe")).toBeNull();
+  });
+});

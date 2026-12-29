@@ -96,6 +96,8 @@
     input.select(); // typing on replaces it
   }
 
+  // on click only, which keys, mouse and touch all send; the cross's mousedown only keeps the
+  // focus where it is
   function clearInput() {
     // by keyboard the focus is on the cross, which goes now
     if (widget.contains(document.activeElement)) input.focus();
@@ -136,7 +138,7 @@
       <button
         type="button"
         class="absolute right-3 top-1/2 -translate-y-1/2 max-xl:right-0 max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
-        on:mousedown|preventDefault={clearInput}
+        on:mousedown|preventDefault
         on:click={clearInput}
         on:blur={handleBlur}
         aria-label="Suche zurücksetzen"

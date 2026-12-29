@@ -54,6 +54,18 @@ function rememberReturnTo(path: string): void {
   }
 }
 
+/** The login keeps its transaction in sessionStorage: without it, it cannot be started. */
+function canStartLoginWithStorage(): boolean {
+  const probe = "auth:probe";
+  return (
+    bestEffort(() => {
+      window.sessionStorage.setItem(probe, probe);
+      window.sessionStorage.removeItem(probe);
+      return true;
+    }) ?? false
+  );
+}
+
 function isDevelopmentEnvironment(): boolean {
   return import.meta.env.DEV || window.location.hostname === "localhost";
 }
@@ -164,6 +176,7 @@ async function checkAuth(): Promise<boolean> {
 const auth = {
   createClient,
   loginWithRedirect,
+  canStartLoginWithStorage,
   handleRedirectCallback,
   rememberReturnTo,
   logout,

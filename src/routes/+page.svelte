@@ -18,7 +18,7 @@
     if ($isAuthenticated) {
       goto(resolve("/ebd"));
     } else if (!(await auth.loginWithRedirect())) {
-      loginError.set("start");
+      loginError.set(auth.canStartLoginWithStorage() ? "start" : "storage");
     }
   }
 </script>
@@ -60,6 +60,10 @@
             Die Anmeldung konnte nicht gestartet werden. Bitte öffne die Seite
             über eine sichere Verbindung (https) in einem aktuellen Browser und
             versuche es noch einmal.
+          {:else if $loginError === "storage"}
+            Die Anmeldung konnte nicht gestartet werden, weil dein Browser das
+            Speichern von Website-Daten blockiert. Bitte erlaube Cookies und
+            Website-Daten für diese Seite und versuche es noch einmal.
           {:else}
             Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuche es
             noch einmal.
@@ -71,7 +75,9 @@
         class="flex flex-row items-center gap-2 rounded-full bg-primary text-white px-5 py-2 shadow-md no-underline"
       >
         <IconLogin />
-        {$loginError === "start" ? "Erneut versuchen" : "Jetzt öffnen"}
+        {$loginError === "start" || $loginError === "storage"
+          ? "Erneut versuchen"
+          : "Jetzt öffnen"}
       </button>
     </div>
   </div>

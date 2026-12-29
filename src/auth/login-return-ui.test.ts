@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// What the two places that complete a login do with the URL of a page load.
+// What the layout, which completes a login, does with the URL of a page load.
 import { flushSync, mount, unmount } from "svelte";
 import { get } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,10 +82,9 @@ const loggedIn = () =>
 const ORDINARY = ["/?postcode=1", "/mcp-info/?utm_code=x", "/?state=xyz"];
 const FAILED = ["/?code=abc&state=xyz", "/?error=access_denied&state=xyz"];
 
-describe.each([
-  ["layout", "../routes/+layout.svelte"],
-  ["auth button", "../lib/components/shared/auth-button.svelte"],
-])("%s", (_, component) => {
+describe("layout", () => {
+  const component = "../routes/+layout.svelte";
+
   it.each(ORDINARY)("leaves %s alone", async (url) => {
     await open(component, url);
 
@@ -105,6 +104,16 @@ describe.each([
     await open(component, url);
 
     expect(window.history.state).toEqual(ROUTER_STATE);
+  });
+});
+
+// The layout renders the button only after it has cleaned the URL.
+describe("auth button", () => {
+  it.each(FAILED)("leaves %s to the layout", async (url) => {
+    await open("../lib/components/shared/auth-button.svelte", url);
+
+    expect(sdk.handleRedirectCallback).not.toHaveBeenCalled();
+    expect(address()).toBe(url);
   });
 });
 
