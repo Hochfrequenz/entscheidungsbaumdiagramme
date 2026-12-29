@@ -18,7 +18,7 @@ const block = (page: Page, storage: "localStorage" | "sessionStorage") =>
   page.addInitScript((name) => {
     Object.defineProperty(window, name, {
       get: () => {
-        throw new DOMException("The operation is insecure.", "SecurityError");
+        throw new Error("The operation is insecure.");
       },
     });
   }, storage);
@@ -64,8 +64,10 @@ for (const dvh of ["with", "without"]) {
       });
     }
     await block(page, "localStorage");
-    await page.setViewportSize({ width: 1280, height: 400 });
+    // a small phone: the logout button is in the menu
+    await page.setViewportSize({ width: 320, height: 400 });
     await openEbd(page);
+    await page.getByRole("button", { name: "Menü" }).click();
     await page.getByRole("button", { name: "Abmelden" }).click();
     // enlarged text makes the message taller than the screen
     await page.addStyleTag({ content: "html { font-size: 40px }" });
