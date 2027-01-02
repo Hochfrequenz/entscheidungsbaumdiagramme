@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
 
   import { CopyButton } from "#lib/components/index.ts";
   import { HEADER_BUTTON } from "#lib/header-button.ts";
@@ -18,6 +18,7 @@
   let open = false;
   let root: HTMLDivElement;
   let button: HTMLButtonElement;
+  let panel: HTMLDivElement;
   let panelId = "mcp-panel";
   let location: { hostname: string; origin: string } = {
     hostname: "",
@@ -32,12 +33,42 @@
 
   $: content = buildMcpPanel({ selectedEbd, location });
 
-  function toggle() {
-    open = !open;
+  // the page's scroll position before and after the dialog was scrolled into view
+  let scrolled: { from: number; to: number } | undefined;
+
+  async function toggle() {
+    if (open) {
+      open = false;
+      scrollBack();
+      return;
+    }
+    open = true;
+    scrolled = undefined;
+    await tick();
+    // From xl nothing scrolls: the page box is fixed there and could not be scrolled back by hand.
+    if (window.matchMedia("(min-width: 1280px)").matches) return;
+    // low in the header menu of a short screen it would open below the screen
+    const from = window.scrollY;
+    panel.scrollIntoView?.({ block: "nearest" });
+    scrolled = { from, to: window.scrollY };
+  }
+
+  // Only if the user has not scrolled on since. Not after a press or focus outside: the page
+  // must not move under what is being used there.
+  function scrollBack() {
+    if (
+      scrolled &&
+      scrolled.to !== scrolled.from &&
+      window.scrollY === scrolled.to
+    ) {
+      window.scrollTo(window.scrollX, scrolled.from);
+    }
+    scrolled = undefined;
   }
 
   function closeToButton() {
     open = false;
+    scrollBack();
     button?.focus();
   }
 
@@ -47,9 +78,12 @@
   });
 
   // On the window, not the root: after a click on plain text in the panel the focus is on body.
+  // In the capture phase, and stopping the event: the dialog is the topmost layer, so one Escape
+  // closes it and nothing below (the header menu, the highlight in the diagram).
   function onKeydown(e: KeyboardEvent) {
     if (open && e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
+      e.stopPropagation();
       closeToButton();
     }
   }
@@ -81,12 +115,12 @@
   }
 </script>
 
-<svelte:window on:pointerdown={onPointerdown} on:keydown={onKeydown} />
+<svelte:window on:pointerdown={onPointerdown} on:keydown|capture={onKeydown} />
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={root}
-  class="relative shrink-0 self-center"
+  class="relative shrink-0 self-center max-xl:self-start"
   on:focusout={onFocusout}
 >
   <button
@@ -109,11 +143,12 @@
     <span class="sr-only mcpword:not-sr-only">MCP</span>
   </button>
   <div
+    bind:this={panel}
     id={panelId}
     role="dialog"
     aria-label={LABEL}
     hidden={!open}
-    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]"
+    class="fixed inset-x-4 top-16 z-30 space-y-3 rounded-lg border border-black/10 bg-white p-3 text-black/70 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem] sm:max-xl:left-0 sm:max-xl:right-auto"
   >
     <div class="flex items-center gap-3">
       <code class="min-w-0 flex-1 break-all font-mono text-xs">

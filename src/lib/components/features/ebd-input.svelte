@@ -158,7 +158,7 @@
       {#each filteredEbds as ebd}
         <button
           on:mousedown={() => handleSelect(ebd)}
-          class="w-full text-left px-4 py-2 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
+          class="w-full text-left px-4 py-2 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none max-xl:break-words"
         >
           <span>{ebd.ebd_name}</span>
           {#if ebd.pruefidentifikatoren?.length}

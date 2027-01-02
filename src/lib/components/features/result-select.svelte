@@ -11,7 +11,9 @@
   }
 </script>
 
-<div class="relative shrink-0 w-[clamp(150px,calc(100vw_-_1620px),190px)]">
+<div
+  class="relative shrink-0 w-[clamp(150px,calc(100vw_-_1620px),190px)] max-xl:w-full"
+>
   <label
     for="result-select"
     class="absolute top-0.5 left-3 -translate-y-1/2 text-xs text-slate-500 bg-white px-1 rounded z-10 whitespace-nowrap"
