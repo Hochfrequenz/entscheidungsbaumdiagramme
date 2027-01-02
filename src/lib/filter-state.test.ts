@@ -244,3 +244,82 @@ describe("filters from the URL (load, reload, Back and Forward)", () => {
     }
   });
 });
+
+describe("EBD box and filters", () => {
+  const box = () => one<HTMLInputElement>("#ebd-input");
+  const arrow = (id: string) => one(`#${id}`).closest("button")!;
+
+  async function pickEbd(code: string) {
+    await fire(box(), new FocusEvent("focus"));
+    const option = [
+      ...box().parentElement!.parentElement!.querySelectorAll("button"),
+    ].find((button) => button.textContent?.trim().startsWith(code))!;
+    await click(option, "mousedown");
+    await fire(box(), new FocusEvent("blur"));
+    await settle();
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, text: async () => "<svg></svg>" }),
+    );
+  });
+
+  it("keeps the selected EBD while the filters keep it listed", async () => {
+    await open();
+    await pickEbd("E_0001");
+    await choose("role-select", "LF");
+    expect(box().value).toBe("E_0001 Test");
+    await choose("chapter-select", "GPKE");
+    expect(box().value).toBe("E_0001 Test");
+    await pickSection("Lieferbeginn");
+    expect(box().value).toBe("E_0001 Test");
+  });
+
+  it("keeps box and diagram when the filters exclude the selected EBD, and after clearing them", async () => {
+    await open();
+    await pickEbd("E_0001");
+    await choose("role-select", "NB");
+    expect(await listed()).toEqual(["E_0002", "E_0004"]);
+    expect(box().value).toBe("E_0001 Test");
+    expect(one('[data-testid="diagram-frame"]').innerHTML).toContain("<svg");
+    // it has no neighbour in this list
+    for (const id of ["previousEbd", "nextEbd"]) {
+      expect(arrow(id).classList).toContain("opacity-35");
+    }
+    await removeChip("role-select");
+    expect(box().value).toBe("E_0001 Test");
+    expect(arrow("nextEbd").classList).not.toContain("opacity-35");
+    await click(arrow("nextEbd"));
+    expect(box().value).toBe("E_0002 Test");
+  });
+
+  it("names the EBD of a deep link whose filters exclude it", async () => {
+    await open("?formatversion=FV2610&rolle=NB&ebd=E_0001");
+    expect(box().value).toBe("E_0001 Test");
+    await listed();
+    expect(box().value).toBe("E_0001 Test");
+  });
+
+  it("can be emptied while the selected EBD is excluded", async () => {
+    await open("?formatversion=FV2610&rolle=NB&ebd=E_0001");
+    await click(one('[aria-label="Suche zurücksetzen"]'));
+    expect(box().value).toBe("");
+    expect(await listed()).toEqual(["E_0002", "E_0004"]);
+  });
+
+  it("is emptied by a change of the Formatversion", async () => {
+    await open();
+    await pickEbd("E_0001");
+    await choose("format-version-select", "FV2604");
+    expect(box().value).toBe("");
+  });
+});
