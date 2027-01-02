@@ -3,16 +3,14 @@
 
   import { IconLogout } from "#lib/components/index.ts";
   import auth from "$src/auth/authService";
+  import { isLoginReturn } from "$src/auth/loginReturn";
   import { isAuthenticated } from "$src/store";
 
   export let background = "bg-secondary";
   export let textColor = "text-black/70";
 
   onMount(async () => {
-    if (
-      window.location.search.includes("code=") ||
-      window.location.search.includes("state=")
-    ) {
+    if (isLoginReturn(window.location.search)) {
       await auth.handleRedirectCallback();
       window.history.replaceState({}, document.title, window.location.pathname);
     }
