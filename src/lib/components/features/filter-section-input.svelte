@@ -102,7 +102,7 @@
     {#if inputValue && !disabled}
       <button
         type="button"
-        class="absolute right-3 top-1/2 -translate-y-1/2"
+        class="absolute right-3 top-1/2 -translate-y-1/2 max-xl:right-0 max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
         on:mousedown|preventDefault={clearInput}
         aria-label="Prozessfilter zurücksetzen"
       >

@@ -172,7 +172,7 @@
             <div
               class="flex items-center gap-4 pl-1.5 shrink-0 max-xl:contents"
             >
-              <div class="pt-2 pr-2 max-xl:ml-1.5 max-xl:mr-3">
+              <div class="pt-2 pr-2 max-xl:mx-1 max-xl:pr-0">
                 <EbdNavigation
                   currentEbds={ebdList}
                   selectedEbdCode={selectedEbd}

@@ -19,8 +19,9 @@
   function handleNavigation(event: MouseEvent): void {
     if (isDisabled) return;
 
-    const target = event.target as HTMLElement;
-    const ebdListIndex = target.closest("svg")?.id;
+    // the whole button counts, not only its 16 px icon
+    const button = event.currentTarget as HTMLElement;
+    const ebdListIndex = button.querySelector("svg")?.id;
 
     if (
       !ebdListIndex ||
@@ -51,10 +52,11 @@
   }
 </script>
 
-<div class="flex flex-col gap-2.5">
+<!-- below xl: side by side, each 40 px to tap -->
+<div class="flex flex-col gap-2.5 max-xl:flex-row max-xl:gap-0">
   <button
     on:click={handleNavigation}
-    class="cursor-pointer"
+    class="cursor-pointer max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
     class:opacity-35={isFirstEbd || isDisabled}
     disabled={isDisabled}
   >
@@ -62,7 +64,7 @@
   </button>
   <button
     on:click={handleNavigation}
-    class="cursor-pointer"
+    class="cursor-pointer max-xl:flex max-xl:h-10 max-xl:w-10 max-xl:items-center max-xl:justify-center"
     class:opacity-35={isLastEbd || isDisabled}
     disabled={isDisabled}
   >
