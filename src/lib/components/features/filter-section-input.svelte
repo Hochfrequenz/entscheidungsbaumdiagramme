@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
 
+  import NoHits from "#lib/components/features/no-hits.svelte";
   import { isPlainKey, listboxKey, revealWhenActive } from "#lib/listbox.ts";
   import type { MetaData } from "#lib/types/metadata.ts";
   import { extractSectionHeading } from "#lib/types/metadata.ts";
@@ -163,6 +164,8 @@
     Filter: Prozess
   </label>
 
+  <NoHits isShown={isOpen && filteredSections.length === 0} />
+
   {#if isOpen}
     <!-- a press in the list leaves the focus in the input -->
     <div
@@ -171,6 +174,7 @@
       aria-label="Prozess"
       tabindex="-1"
       on:mousedown|preventDefault
+      class:hidden={filteredSections.length === 0}
       class="absolute top-full left-0 w-full bg-white border text-black border-gray-200 rounded-b-lg shadow-lg max-h-60 overflow-y-auto z-50 mt-1"
     >
       {#each filteredSections as section, index}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
 
+  import NoHits from "#lib/components/features/no-hits.svelte";
   import { listboxKey, revealWhenActive } from "#lib/listbox.ts";
   import type { EbdNameExtended } from "#lib/types/metadata.ts";
 
@@ -160,6 +161,8 @@
     EBD
   </label>
 
+  <NoHits isShown={isOpen && filteredEbds.length === 0} />
+
   {#if isOpen}
     <!-- a press in the list leaves the focus in the input -->
     <div
@@ -168,6 +171,7 @@
       aria-label="EBD"
       tabindex="-1"
       on:mousedown|preventDefault
+      class:hidden={filteredEbds.length === 0}
       class="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-b-lg shadow-lg max-h-60 overflow-y-auto z-40 mt-1"
     >
       {#each filteredEbds as ebd, index}

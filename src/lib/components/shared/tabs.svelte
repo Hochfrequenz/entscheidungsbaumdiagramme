@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isPlainKey } from "#lib/listbox.ts";
+
   export let tabs: { id: string; label: string }[];
   export let name: string;
   export let label: string;
@@ -12,6 +14,8 @@
   }
 
   function onKeydown(event: KeyboardEvent, index: number) {
+    // Alt+ArrowLeft and the like are the browser's (back, forward)
+    if (!isPlainKey(event)) return;
     const last = tabs.length - 1;
     let next: number | undefined;
     if (event.key === "ArrowRight") next = index === last ? 0 : index + 1;
