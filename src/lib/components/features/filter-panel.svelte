@@ -21,8 +21,9 @@
   export let chapters: Record<string, string[]> = {};
   export let selectedChapters: string[] = [];
   export let onChapterSelect: (chapters: string[]) => void;
+  export let selectedSection: string = "";
   export let metadata: Record<string, Record<string, MetaData>> = {};
-  export let onSectionSelect: (ebdCode: string) => void;
+  export let onSectionSelect: (section: string) => void;
 
   let isOpen = false;
 
@@ -57,7 +58,7 @@
             {formatVersion}
             {roles}
             onSelect={onRoleSelect}
-            initialRoles={selectedRoles}
+            selected={selectedRoles}
           />
         </div>
         <div class="min-w-[300px] flex-1 max-xl:min-w-0 max-xl:flex-none">
@@ -66,7 +67,7 @@
             {formatVersion}
             chapter={chapters}
             onSelect={onChapterSelect}
-            initialChapters={selectedChapters}
+            selected={selectedChapters}
           />
         </div>
         <div class="min-w-[300px] flex-1 max-xl:min-w-0 max-xl:flex-none">
@@ -74,6 +75,7 @@
             {metadata}
             {formatVersion}
             disabled={isDisabled}
+            selected={selectedSection}
             onSelect={onSectionSelect}
           />
         </div>

@@ -1,31 +1,14 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-
   export let isDisabled: boolean = false; // controls whether the chapter filter is disabled (depending on state of <FormatVersionSelect />)
   export let formatVersion: string = ""; // currently selected format version that determines available chapters
   export let chapter: Record<string, string[]> = {}; // maps format versions to their available chapter for EBD filtering
-  export let initialChapters: string[] = []; // initialize the chapter in both the page and the component
+  export let selected: string[] = []; // the applied chapters, held by the page
   export let onSelect: (selectedChapters: string[]) => void;
 
-  let selectedChapters: Set<string> = new Set(initialChapters);
   let selectElement: HTMLSelectElement;
   let isSelectFocused = false;
-  let isInitialized = false;
 
   $: availableChapters = formatVersion ? chapter[formatVersion] || [] : [];
-
-  // initialize selectedChapters when initialChapters changes
-  $: if (!isInitialized && initialChapters.length > 0) {
-    selectedChapters = new Set(initialChapters);
-    isInitialized = true;
-  }
-
-  // reset chapter filter select upon changing format version
-  $: if (formatVersion && isInitialized) {
-    if (!selectedChapters.size) {
-      selectedChapters = new Set(initialChapters);
-    }
-  }
 
   // map chapter aliases for "MeMi" and "Modell 2" due to their names being way too long and messing with the <select>
   const chapterMapping: Record<string, string> = {
@@ -40,34 +23,21 @@
     return chapterMapping[chapterName] || chapterName;
   }
 
-  onMount(() => {
-    if (initialChapters.length > 0) {
-      selectedChapters = new Set(initialChapters);
-      onSelect([...selectedChapters]);
-    }
-    isInitialized = true;
-  });
-
   function handleSelect(event: Event) {
     const select = event.target as HTMLSelectElement;
     const chapter = select.value;
-    if (chapter && !selectedChapters.has(chapter)) {
-      selectedChapters = new Set([...selectedChapters, chapter]);
-      onSelect([...selectedChapters]);
+    if (chapter && !selected.includes(chapter)) {
+      onSelect([...selected, chapter]);
     }
     select.value = "";
   }
 
   function removeChapter(chapter: string) {
-    selectedChapters = new Set(
-      [...selectedChapters].filter((r) => r !== chapter),
-    );
-    onSelect([...selectedChapters]);
+    onSelect(selected.filter((c) => c !== chapter));
   }
 
   // visual indicator that all chapters are selected and no EBDs are filtered (by chapter)
   function removePlaceholderChip() {
-    selectedChapters = new Set();
     onSelect([]);
   }
 
@@ -94,7 +64,7 @@
     <div
       class="border-2 border-white rounded-lg bg-primary p-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap"
     >
-      {#if selectedChapters.size === 0 && !isSelectFocused}
+      {#if selected.length === 0 && !isSelectFocused}
         <button
           type="button"
           class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white disabled:opacity-25"
@@ -113,7 +83,7 @@
           </svg>
         </button>
       {:else}
-        {#each [...selectedChapters] as chapter}
+        {#each selected as chapter}
           <button
             type="button"
             class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white"
@@ -145,7 +115,7 @@
       >
         <option value="" class="hidden"> </option>
         {#each availableChapters as chapter}
-          {#if !selectedChapters.has(chapter)}
+          {#if !selected.includes(chapter)}
             <option value={chapter} class="bg-primary" title={chapter}>
               {getChapterName(chapter)}
             </option>

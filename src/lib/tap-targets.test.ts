@@ -108,6 +108,7 @@ describe("tap targets below xl", () => {
       onSelect: vi.fn(),
     });
     const input = element("#section-search") as HTMLInputElement;
+    input.dispatchEvent(new FocusEvent("focus")); // only a focused box is typed into
     input.value = "Lieferbeginn";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await tick();
