@@ -32,6 +32,15 @@ $ npm run build && npx http-server ./build
 
 This starts an HTTP server at http://127.0.0.1:8080, providing a local view roughly equivalent to how Azure will render the project.
 
+### 🧪 Tests
+
+```sh
+$ npm test # unit and component tests (vitest, jsdom)
+$ npm run build && npm run test:e2e # layout, focus and clipboard in Chromium (Playwright)
+```
+
+Once per machine, `npx playwright install chromium` fetches the browser.
+
 ### 🏷️ Semantic commit messages
 
 To meet the pull request title convention [requirements](https://github.com/Hochfrequenz/entscheidungsbaumdiagramm/blob/main/.github/workflows/conventional-commit-validation.yml) enforced by Github Actions, here is a brief guide to help choosing the appropriate tag for each purpose:
