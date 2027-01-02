@@ -54,7 +54,7 @@
       {#if selected.length === 0 && !isSelectFocused}
         <button
           type="button"
-          class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white disabled:opacity-25"
+          class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white disabled:opacity-25 max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
           on:click={removePlaceholderChip}
           disabled={isDisabled}
         >
@@ -73,7 +73,7 @@
         {#each selected as role}
           <button
             type="button"
-            class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white"
+            class="inline-flex items-center border-2 border-tint rounded-full px-3 py-1 text-sm text-white max-xl:relative max-xl:before:absolute max-xl:before:inset-x-0 max-xl:before:-inset-y-1.5"
             on:click={() => removeRole(role)}
             disabled={isDisabled}
           >
@@ -98,7 +98,7 @@
         on:focus={handleFocus}
         on:blur={handleBlur}
         disabled={isDisabled}
-        class="flex-1 min-w-[120px] bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus:outline-none"
+        class="flex-1 min-w-[120px] bg-transparent text-white disabled:text-black/25 cursor-pointer disabled:cursor-not-allowed appearance-none focus:outline-none max-xl:h-10 max-xl:-my-2"
       >
         <option value="" class="hidden"> </option>
         {#each availableRoles as role}
