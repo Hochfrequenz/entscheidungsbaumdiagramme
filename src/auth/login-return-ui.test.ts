@@ -36,8 +36,11 @@ vi.mock("$src/auth/authService", () => ({
 const sdk = vi.mocked(auth);
 let mounted: Record<string, unknown> | undefined;
 
+// what SvelteKit's router keeps on a history entry; without it, Back and Forward only change the URL
+const ROUTER_STATE = { "sveltekit:metadata": { historyIndex: 1 } };
+
 async function open(component: string, url: string) {
-  window.history.replaceState({}, "", url);
+  window.history.replaceState(ROUTER_STATE, "", url);
   const { default: Component } = (await import(component)) as unknown as {
     default: Parameters<typeof mount>[0];
   };
@@ -97,6 +100,12 @@ describe.each([
     expect(sdk.handleRedirectCallback).toHaveBeenCalledOnce();
     expect(address()).toBe("/");
   });
+
+  it.each(FAILED)("keeps the router's history state for %s", async (url) => {
+    await open(component, url);
+
+    expect(window.history.state).toEqual(ROUTER_STATE);
+  });
 });
 
 describe("the message after a return", () => {
@@ -119,12 +128,13 @@ describe("the message after a return", () => {
 
   it("is shown when the login client cannot be created", async () => {
     sdk.createClient.mockRejectedValue(new Error("insecure origin"));
-    window.history.replaceState({}, "", "/?code=abc&state=xyz");
+    window.history.replaceState(ROUTER_STATE, "", "/?code=abc&state=xyz");
     const { default: Component } = await import("../routes/+layout.svelte");
     mounted = mount(Component, { target: document.body });
 
     await vi.waitFor(() => expect(get(loginError)).toBe("return"));
     expect(address()).toBe("/");
+    expect(window.history.state).toEqual(ROUTER_STATE);
   });
 
   it("is shown when checking the session fails after a failed return", async () => {
