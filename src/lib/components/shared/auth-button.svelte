@@ -8,23 +8,13 @@
     type HeaderMenuCloses,
   } from "#lib/header-menu.ts";
   import auth from "$src/auth/authService";
-  import { isLoginReturn } from "$src/auth/loginReturn";
   import { isAuthenticated } from "$src/store";
 
   export let background = "bg-secondary";
   export let textColor = "text-black/70";
 
+  // The layout completes a login return before it renders this button.
   onMount(async () => {
-    if (isLoginReturn(window.location.search)) {
-      await auth.handleRedirectCallback();
-      // history.state is the router's, see removeLoginParameters in +layout.svelte
-      window.history.replaceState(
-        window.history.state,
-        document.title,
-        window.location.pathname,
-      );
-    }
-
     await auth.checkAuth();
   });
 
@@ -89,7 +79,7 @@
        screen and scrolls; the padding stops growing with the text size, the words need the room. -->
   <div
     role="alert"
-    class="fixed inset-x-[min(1rem,16px)] bottom-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto overscroll-contain break-words rounded-lg bg-white p-[min(1rem,16px)] text-sm text-red-800 shadow-lg ring-1 ring-black/10"
+    class="fixed inset-x-[min(1rem,16px)] bottom-4 z-50 mx-auto max-h-[calc(100vh-2rem)] supports-[height:1dvh]:max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto overscroll-contain break-words rounded-lg bg-white p-[min(1rem,16px)] text-sm text-red-800 shadow-lg ring-1 ring-black/10"
   >
     <button
       type="button"

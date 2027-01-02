@@ -6,7 +6,7 @@ import { get } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import auth from "$src/auth/authService";
-import { isAuthenticated } from "$src/store";
+import { isAuthenticated, loginError } from "$src/store";
 
 vi.mock("@auth0/auth0-spa-js", () => ({ createAuth0Client: vi.fn() }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
@@ -28,6 +28,7 @@ const sdk = {
   getUser: vi.fn(),
   logout: vi.fn(),
   handleRedirectCallback: vi.fn(),
+  loginWithRedirect: vi.fn(),
 };
 
 let mounted: Record<string, unknown> | undefined;
@@ -62,6 +63,8 @@ afterEach(() => {
   mounted = undefined;
   document.body.innerHTML = "";
   isAuthenticated.set(false);
+  loginError.set(null);
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -131,6 +134,42 @@ describe("a page that needs a login", () => {
   });
 });
 
+// The login keeps its transaction in sessionStorage: without it, it cannot be started.
+describe("when the login cannot be started", () => {
+  async function start() {
+    // jsdom has no layout
+    Element.prototype.scrollIntoView = vi.fn();
+    sdk.loginWithRedirect.mockRejectedValue(new Error("failed"));
+    await open("../routes/+page.svelte");
+    document.querySelector("button")!.click();
+    await settle();
+    flushSync();
+    return document.querySelector('[role="alert"]')!.textContent!.trim();
+  }
+  const button = () => document.querySelector("button")!.textContent!.trim();
+
+  it("names blocked browser storage where that is the cause", async () => {
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new Error("The operation is insecure.");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const message = await start();
+
+    expect(message.replace(/\s+/g, " ")).toBe(
+      "Die Anmeldung konnte nicht gestartet werden, weil dein Browser das Speichern von Website-Daten blockiert. Bitte erlaube Cookies und Website-Daten für diese Seite und versuche es noch einmal.",
+    );
+    expect(button()).toBe("Erneut versuchen");
+  });
+
+  it("keeps the other text while the storage works", async () => {
+    const message = await start();
+
+    expect(message).toContain("über eine sichere Verbindung (https)");
+    expect(button()).toBe("Erneut versuchen");
+  });
+});
+
 describe("Abmelden", () => {
   const button = () =>
     document.querySelector<HTMLButtonElement>('[aria-label="Abmelden"]')!;
@@ -171,7 +210,11 @@ describe("Abmelden", () => {
 
     const box = message()!;
 
-    expect(box.classList).toContain("max-h-[calc(100dvh-2rem)]");
+    // `vh` for a browser without `dvh` (Chrome < 108, Safari < 15.4), as for the diagram frame
+    expect(box.classList).toContain("max-h-[calc(100vh-2rem)]");
+    expect(box.classList).toContain(
+      "supports-[height:1dvh]:max-h-[calc(100dvh-2rem)]",
+    );
     expect(box.classList).toContain("overflow-y-auto");
     // the close button stays in view while the text is scrolled
     expect(box.querySelector("button")!.classList).toContain("sticky");
