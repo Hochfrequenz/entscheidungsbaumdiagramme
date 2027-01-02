@@ -133,3 +133,47 @@ describe.each([
     expectFocusMark(element(selector));
   });
 });
+
+describe.each([
+  ["role", "#lib/components/features/filter-role-select.svelte"],
+  ["chapter", "#lib/components/features/filter-chapter-select.svelte"],
+])("the %s filter with several chips", (name, path) => {
+  // the chips push the select out of the box unless it may take the next line
+  it("lets the select wrap instead of cutting it off", async () => {
+    await render(path, { onSelect: vi.fn(), selected: ["LF", "NB", "MSB"] });
+
+    const box = element(`#${name}-select`).parentElement!;
+
+    expect(box.classList).toContain("flex-wrap");
+  });
+
+  // one chip can be wider than the box
+  it("lets the text of a long chip wrap", async () => {
+    await render(path, { onSelect: vi.fn(), selected: ["LF"] });
+
+    const chip = element(`#${name}-select`).parentElement!.firstElementChild!;
+
+    for (const wanted of [
+      "max-w-full",
+      "whitespace-normal",
+      "[overflow-wrap:anywhere]",
+    ]) {
+      expect(chip.classList, wanted).toContain(wanted);
+    }
+  });
+
+  // an empty select would otherwise take a line of its own
+  it("asks for little room once all are chosen", async () => {
+    const props = {
+      onSelect: vi.fn(),
+      formatVersion: "FV2610",
+      [name === "role" ? "roles" : "chapter"]: { FV2610: ["LF", "NB"] },
+    };
+    await render(path, { ...props, selected: ["LF", "NB"] });
+
+    const select = element(`#${name}-select`);
+
+    expect(select.classList).toContain("min-w-8");
+    expect(select.classList).not.toContain("min-w-[120px]");
+  });
+});

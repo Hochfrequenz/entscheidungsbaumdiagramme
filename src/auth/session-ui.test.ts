@@ -146,6 +146,19 @@ describe("Abmelden", () => {
     expect(get(isAuthenticated)).toBe(false);
   });
 
+  // jsdom has no layout: the position was measured in a browser, this holds what keeps it on screen
+  it("keeps a tall message on the screen and scrollable", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+
+    const box = message()!;
+
+    expect(box.classList).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(box.classList).toContain("overflow-y-auto");
+    // the close button stays in view while the text is scrolled
+    expect(box.querySelector("button")!.classList).toContain("sticky");
+  });
+
   it("lets the message be closed", async () => {
     sdk.logout.mockRejectedValue(new Error("denied"));
     await press();
@@ -154,6 +167,45 @@ describe("Abmelden", () => {
     flushSync();
 
     expect(message()).toBeNull();
+  });
+
+  it("says that deleting the website data may not reach the login service", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+
+    const text = message()?.textContent?.replace(/\s+/g, " ");
+
+    expect(text).toContain("vielleicht nicht beim Anmeldedienst");
+    expect(text).toContain("gemeinsam genutzten Rechnern");
+  });
+
+  it("gives the focus back to Abmelden when the message is closed", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+    const close = message()!.querySelector("button")!;
+    close.focus();
+
+    close.click();
+    flushSync();
+
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("leaves the focus alone when Abmelden is gone", async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await press();
+    isAuthenticated.set(false);
+    flushSync();
+    const elsewhere = document.body.appendChild(
+      document.createElement("input"),
+    );
+    elsewhere.focus();
+
+    message()!.querySelector("button")!.click();
+    flushSync();
+
+    expect(message()).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("remembers the page again after it did not work", async () => {
@@ -172,5 +224,122 @@ describe("Abmelden", () => {
 
     expect(sdk.logout).toHaveBeenCalledOnce();
     expect(message()).toBeNull();
+  });
+});
+
+describe("Abmelden in the header menu (below xl)", () => {
+  const menu = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Menü"]')!;
+  const message = () => document.querySelector('[role="alert"]');
+
+  async function click(element: HTMLElement) {
+    element.click();
+    await settle();
+    flushSync();
+  }
+
+  const logout = () =>
+    click(document.querySelector<HTMLElement>('[aria-label="Abmelden"]')!);
+
+  beforeEach(async () => {
+    sdk.logout.mockRejectedValue(new Error("denied"));
+    await auth.createClient();
+    isAuthenticated.set(true);
+    await open("./header-logout-fixture.svelte");
+    await settle();
+  });
+
+  it("drops the message for good when the menu is closed", async () => {
+    await click(menu());
+    await logout();
+    expect(message()).not.toBeNull();
+
+    await click(menu());
+    expect(message()).toBeNull();
+    await click(menu());
+    expect(message()).toBeNull();
+
+    await logout();
+    expect(message()).not.toBeNull();
+  });
+
+  // jsdom applies no CSS: the menu button is shown unless hidden here, as from xl
+  async function cross(to: "wide" | "narrow") {
+    menu().style.display = to === "wide" ? "none" : "";
+    window.dispatchEvent(new Event("resize"));
+    await settle();
+    flushSync();
+  }
+
+  it("keeps an unread message when the window crosses xl, menu closed", async () => {
+    await cross("wide");
+    await logout();
+
+    await cross("narrow");
+    await click(menu());
+    expect(message()).not.toBeNull();
+
+    await click(menu());
+    await cross("wide");
+    expect(message()).toBeNull();
+  });
+
+  it("keeps an unread message when the window crosses xl, menu open", async () => {
+    await click(menu());
+    await logout();
+
+    await cross("wide");
+    expect(message()).not.toBeNull();
+
+    await cross("narrow");
+    expect(message()).not.toBeNull();
+  });
+
+  it.each(["its button", "the menu"])(
+    "does not bring back a message closed with %s",
+    async (way) => {
+      await click(menu());
+      await logout();
+      await click(
+        way === "the menu" ? menu() : message()!.querySelector("button")!,
+      );
+
+      await cross("wide");
+      expect(message()).toBeNull();
+      await cross("narrow");
+      if (way !== "the menu") await click(menu());
+      await click(menu());
+      expect(message()).toBeNull();
+    },
+  );
+
+  // the menu stays "open" when the window is widened, where nothing shows that
+  it("keeps the message when an EBD is picked from xl", async () => {
+    await click(menu());
+    await logout();
+    await cross("wide");
+
+    await click(
+      document.querySelector<HTMLElement>('[aria-label="Nächstes EBD"]')!,
+    );
+
+    expect(message()).not.toBeNull();
+  });
+
+  it("drops the message when picking an EBD closes the menu", async () => {
+    await click(menu());
+    await logout();
+
+    await click(
+      document.querySelector<HTMLElement>('[aria-label="Nächstes EBD"]')!,
+    );
+
+    expect(message()).toBeNull();
+  });
+
+  it("shows the message where there is no menu to open", async () => {
+    await logout();
+
+    expect(message()).not.toBeNull();
   });
 });
