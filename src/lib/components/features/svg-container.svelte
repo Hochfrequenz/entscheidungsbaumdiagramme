@@ -423,7 +423,7 @@
         on:click={resetZoom}
         class="w-9 h-9 max-xl:w-10 max-xl:h-10 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-gray-700 text-xs font-medium"
         title="Zurücksetzen"
-        aria-label="Zoom zurücksetzen"
+        aria-label="{Math.round(scale * 100)}% – Zoom zurücksetzen"
       >
         {Math.round(scale * 100)}%
       </button>
