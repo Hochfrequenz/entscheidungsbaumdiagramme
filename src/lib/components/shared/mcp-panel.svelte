@@ -9,7 +9,8 @@
 
   export let selectedEbd = "";
 
-  const LABEL = "Mit KI-Agent verbinden";
+  // Says "MCP" first: the button shows that word at most widths (WCAG 2.5.3 "Label in Name").
+  const LABEL = "MCP: mit KI-Agent verbinden";
   const FOCUSABLE =
     'a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])';
   const linkClass =
