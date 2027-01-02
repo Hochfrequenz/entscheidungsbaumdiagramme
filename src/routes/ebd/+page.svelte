@@ -475,7 +475,14 @@
         {/if}
       </div>
     {/if}
-    <div class="flex-1 min-h-0">
+    <!-- Below xl the page scrolls, so a shown (or loading) diagram needs its own height:
+         70svh, at least 22rem, never more than 85svh. -->
+    <div
+      class={!message && !error && (svgContent || isLoading)
+        ? "max-xl:h-[max(70svh,min(22rem,85svh))] xl:flex-1 xl:min-h-0"
+        : "flex-1 min-h-0"}
+      data-testid="diagram-frame"
+    >
       {#if message}
         <p class="text-gray-800" data-testid="pruefi-message">{message}</p>
       {:else if error}

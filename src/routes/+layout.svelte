@@ -107,12 +107,18 @@
     <p>Loading...</p>
   </div>
 {:else}
+  <!-- /ebd is a fixed-height shell from xl up only; below it scrolls as a normal document. -->
   <div
-    class="flex flex-col"
-    class:min-h-screen={!isEbdRoute}
-    class:h-screen={isEbdRoute}
+    class="flex flex-col {isEbdRoute
+      ? 'max-xl:min-h-screen xl:h-screen'
+      : 'min-h-screen'}"
   >
-    <main class="flex-grow flex flex-col" class:overflow-hidden={isEbdRoute}>
+    <!-- Below xl the header is wider than the screen on /ebd: clip it sideways. -->
+    <main
+      class="flex-grow flex flex-col {isEbdRoute
+        ? 'max-xl:overflow-x-hidden xl:overflow-hidden'
+        : ''}"
+    >
       {@render children?.()}
     </main>
     {#if !isEbdRoute}
