@@ -112,7 +112,7 @@ async function pickSection(heading: string) {
   await blurSection();
 }
 const clearSection = () =>
-  click(one('button[aria-label="Prozessfilter zurücksetzen"]'), "mousedown");
+  click(one('button[aria-label="Prozessfilter zurücksetzen"]'));
 
 async function choose(id: string, value: string) {
   const select = one<HTMLSelectElement>(`#${id}`);
