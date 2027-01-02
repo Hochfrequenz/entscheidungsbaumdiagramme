@@ -34,7 +34,7 @@ function isSafeReturnTo(path: unknown): path is string {
 }
 
 // Set once logout starts: the store change makes the guard try to remember the page being left,
-// and the next login should not return to it. The page navigates away, so it never resets.
+// and the next login should not return to it. The page navigates away; only a failed logout resets it.
 let isLoggingOut = false;
 
 // For storage accesses the app can do without. A browser that blocks storage throws, already on
@@ -116,7 +116,8 @@ async function handleRedirectCallback(): Promise<CallbackResult> {
   }
 }
 
-async function logout(): Promise<void> {
+/** Returns false if the logout did not work; the user is then still logged in. */
+async function logout(): Promise<boolean> {
   const logoutOptions: LogoutOptions = {
     logoutParams: {
       returnTo: window.location.origin,
@@ -124,9 +125,17 @@ async function logout(): Promise<void> {
   };
   isLoggingOut = true;
   bestEffort(() => window.sessionStorage.removeItem(RETURN_TO_KEY));
-  await auth0Client.logout(logoutOptions);
+  try {
+    // The library clears its token cache first and throws if the browser blocks the storage.
+    await auth0Client.logout(logoutOptions);
+  } catch (e) {
+    console.error(e);
+    isLoggingOut = false;
+    return false;
+  }
   user.set({});
   isAuthenticated.set(false);
+  return true;
 }
 
 async function updateAuthStore(): Promise<void> {
