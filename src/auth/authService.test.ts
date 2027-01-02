@@ -51,3 +51,53 @@ describe("loginWithRedirect", () => {
     await expect(auth.loginWithRedirect()).resolves.toBe(false);
   });
 });
+
+describe("handleRedirectCallback", () => {
+  const callback = vi.fn();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", {
+      location: { hostname: "example.test", origin: "http://example.test" },
+      sessionStorage: { removeItem: () => {} },
+      localStorage: { setItem: () => {}, removeItem: () => {} },
+    });
+    create.mockResolvedValue({
+      handleRedirectCallback: callback,
+      isAuthenticated: async () => false,
+    } as unknown as typeof client);
+  });
+
+  async function complete() {
+    const auth = await loadAuth();
+    await auth.createClient();
+    return auth.handleRedirectCallback();
+  }
+
+  it("reports failure when the return cannot be completed", async () => {
+    callback.mockRejectedValue(new Error("Invalid state"));
+
+    await expect(complete()).resolves.toEqual({ ok: false });
+  });
+
+  it("succeeds without a saved target", async () => {
+    callback.mockResolvedValue({ appState: {} });
+
+    await expect(complete()).resolves.toStrictEqual({
+      ok: true,
+      returnTo: undefined,
+    });
+  });
+
+  it("returns the page the user asked for", async () => {
+    callback.mockResolvedValue({
+      appState: { returnTo: "/ebd/?pruefi=19204" },
+    });
+
+    await expect(complete()).resolves.toEqual({
+      ok: true,
+      returnTo: "/ebd/?pruefi=19204",
+    });
+  });
+});

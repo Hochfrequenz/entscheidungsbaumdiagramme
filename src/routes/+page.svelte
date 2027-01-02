@@ -7,6 +7,12 @@
   import auth from "$src/auth/authService";
   import { isAuthenticated, loginError } from "$src/store";
 
+  // On small phones the message would otherwise appear below the fold. The parent is scrolled so
+  // that the button to try again comes into view with it.
+  function bringIntoView(message: HTMLElement) {
+    message.parentElement?.scrollIntoView({ block: "nearest" });
+  }
+
   async function checkAuthentication() {
     loginError.set(null);
     if ($isAuthenticated) {
@@ -47,12 +53,17 @@
     <p
       class="flex justify-center text-sm border-secondary pb-3 mb-5 uppercase"
     ></p>
-    <div class="mt-6 sm:mt-10 flex flex-col items-center gap-4">
-      {#if $loginError === "start"}
-        <p role="alert" class="text-center text-red-800">
-          Die Anmeldung konnte nicht gestartet werden. Bitte öffne die Seite
-          über eine sichere Verbindung (https) in einem aktuellen Browser und
-          versuche es noch einmal.
+    <div class="mt-6 sm:mt-10 flex scroll-mb-4 flex-col items-center gap-4">
+      {#if $loginError}
+        <p role="alert" use:bringIntoView class="text-center text-red-800">
+          {#if $loginError === "start"}
+            Die Anmeldung konnte nicht gestartet werden. Bitte öffne die Seite
+            über eine sichere Verbindung (https) in einem aktuellen Browser und
+            versuche es noch einmal.
+          {:else}
+            Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuche es
+            noch einmal.
+          {/if}
         </p>
       {/if}
       <button
