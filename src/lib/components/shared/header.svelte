@@ -8,6 +8,7 @@
     FormatVersionSelect,
     IconLogo,
   } from "#lib/components/index.ts";
+  import { hasActiveFilter } from "#lib/filters.ts";
   import { isOpenCombobox } from "#lib/listbox.ts";
   import type { EbdNameExtended, MetaData } from "#lib/types/metadata.ts";
   import { resolve } from "$app/paths";
@@ -53,6 +54,10 @@
   // navigations of the /ebd page itself (Formatversion, filters) leave it open.
   let isMenuOpen = false;
   let menuButton: HTMLButtonElement;
+  // the closed menu hides the filter button and its mark, so the menu button says it instead
+  $: isMenuMarked =
+    !isMenuOpen &&
+    hasActiveFilter(selectedRoles, selectedChapters, selectedSection);
 
   function isMenuButtonShown() {
     return window.getComputedStyle(menuButton).display !== "none";
@@ -122,11 +127,11 @@
         <button
           bind:this={menuButton}
           type="button"
-          aria-label="Menü"
+          aria-label={isMenuMarked ? "Menü (Filter aktiv)" : "Menü"}
           aria-expanded={isMenuOpen}
           aria-controls="header-menu-fields header-menu-actions"
           on:click={() => (isMenuOpen = !isMenuOpen)}
-          class="xl:hidden shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-secondary text-black/70 ring-1 ring-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
+          class="relative xl:hidden shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-secondary text-black/70 ring-1 ring-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black/70"
         >
           <svg
             class="w-6 h-6"
@@ -143,6 +148,12 @@
                 : "M4 6h16M4 12h16M4 18h16"}
             />
           </svg>
+          {#if isMenuMarked}
+            <span
+              class="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-black/70 ring-2 ring-white"
+              data-testid="menu-filter-active"
+            ></span>
+          {/if}
         </button>
         <div
           id="header-menu-fields"

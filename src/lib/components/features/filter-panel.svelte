@@ -7,6 +7,7 @@
     FilterSectionInput,
     IconFilter,
   } from "#lib/components/index.ts";
+  import { hasActiveFilter } from "#lib/filters.ts";
   import type { MetaData } from "#lib/types/metadata.ts";
 
   const dispatch = createEventDispatcher<{
@@ -29,9 +30,7 @@
   // the closed panel shows none of its filters, so the button says that there are some
   $: isMarked =
     !isOpen &&
-    (selectedRoles.length > 0 ||
-      selectedChapters.length > 0 ||
-      selectedSection !== "");
+    hasActiveFilter(selectedRoles, selectedChapters, selectedSection);
 
   function togglePanel() {
     isOpen = !isOpen;

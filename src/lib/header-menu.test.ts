@@ -232,3 +232,37 @@ describe("MCP dialog scrolling", () => {
     expect(scrollY).toBe(200);
   });
 });
+
+// below xl the filter button is inside the closed menu, so its mark cannot be seen there
+describe("menu button with active filters", () => {
+  const menu = () =>
+    document.querySelector<HTMLButtonElement>(
+      'button[aria-controls^="header-menu-fields"]',
+    )!;
+  const mark = () => menu().querySelector('[data-testid="menu-filter-active"]');
+
+  it("carries no mark without a filter", async () => {
+    await render();
+    expect(menu().getAttribute("aria-label")).toBe("Menü");
+    expect(mark()).toBeNull();
+  });
+
+  it.each([
+    ["role", { selectedRoles: ["LF"] }],
+    ["chapter", { selectedChapters: ["GPKE"] }],
+    ["Prozess", { selectedSection: "Lieferbeginn" }],
+  ])("is marked and named for an active %s filter", async (_, props) => {
+    await render(props);
+    expect(menu().getAttribute("aria-label")).toBe("Menü (Filter aktiv)");
+    expect(mark()).not.toBeNull();
+  });
+
+  it("drops the mark while the menu is open, where the filters are in view", async () => {
+    await render({ selectedRoles: ["LF"] });
+    await press(menu());
+    expect(menu().getAttribute("aria-label")).toBe("Menü");
+    expect(mark()).toBeNull();
+    await press(menu());
+    expect(mark()).not.toBeNull();
+  });
+});

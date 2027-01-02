@@ -89,7 +89,7 @@ async function type(input: HTMLInputElement, text: string) {
 }
 
 const filterButton = () => one("div.pr-4 > button");
-const menuButton = () => one('[aria-label="Menü"]');
+const menuButton = () => one('[aria-label^="Menü"]');
 const ebdBox = () => one<HTMLInputElement>("#ebd-input");
 const sectionBox = () => one<HTMLInputElement>("#section-search");
 const sectionCross = () =>
