@@ -37,9 +37,20 @@ function isSafeReturnTo(path: unknown): path is string {
 // and the next login should not return to it. The page navigates away, so it never resets.
 let isLoggingOut = false;
 
+// For storage accesses the app can do without. A browser that blocks storage throws, already on
+// reading `window.localStorage`; that must not stop the guard, the login or the return from it.
+function bestEffort<T>(access: () => T): T | undefined {
+  try {
+    return access();
+  } catch (e) {
+    console.warn(e);
+    return undefined;
+  }
+}
+
 function rememberReturnTo(path: string): void {
   if (!isLoggingOut && isSafeReturnTo(path)) {
-    window.sessionStorage.setItem(RETURN_TO_KEY, path);
+    bestEffort(() => window.sessionStorage.setItem(RETURN_TO_KEY, path));
   }
 }
 
@@ -74,7 +85,9 @@ async function loginWithRedirect(): Promise<boolean> {
     if (!auth0Client) {
       await createClient();
     }
-    const returnTo = window.sessionStorage.getItem(RETURN_TO_KEY) ?? undefined;
+    const returnTo =
+      bestEffort(() => window.sessionStorage.getItem(RETURN_TO_KEY)) ??
+      undefined;
     await auth0Client.loginWithRedirect<AppState>({ appState: { returnTo } });
     return true;
   } catch (e) {
@@ -91,7 +104,7 @@ async function handleRedirectCallback(): Promise<CallbackResult> {
   try {
     const { appState } = await auth0Client.handleRedirectCallback<AppState>();
     await updateAuthStore();
-    window.sessionStorage.removeItem(RETURN_TO_KEY);
+    bestEffort(() => window.sessionStorage.removeItem(RETURN_TO_KEY));
     const returnTo = appState?.returnTo;
     return {
       ok: true,
@@ -110,7 +123,7 @@ async function logout(): Promise<void> {
     },
   };
   isLoggingOut = true;
-  window.sessionStorage.removeItem(RETURN_TO_KEY);
+  bestEffort(() => window.sessionStorage.removeItem(RETURN_TO_KEY));
   await auth0Client.logout(logoutOptions);
   user.set({});
   isAuthenticated.set(false);
@@ -123,15 +136,16 @@ async function updateAuthStore(): Promise<void> {
   if (authenticated) {
     const userData = await auth0Client.getUser();
     user.set(userData as User);
-    window.localStorage.setItem("isLoggedIn", "true");
+    bestEffort(() => window.localStorage.setItem("isLoggedIn", "true"));
   } else {
     user.set({});
-    window.localStorage.removeItem("isLoggedIn");
+    bestEffort(() => window.localStorage.removeItem("isLoggedIn"));
   }
 }
 
 async function checkAuth(): Promise<boolean> {
-  const isLoggedIn = window.localStorage.getItem("isLoggedIn") === "true";
+  const isLoggedIn =
+    bestEffort(() => window.localStorage.getItem("isLoggedIn")) === "true";
   if (isLoggedIn) {
     await updateAuthStore();
   }
