@@ -4,4 +4,5 @@ import { writable } from "svelte/store";
 export const isAuthenticated = writable<boolean>(false);
 export const user = writable<User | Record<string, never>>({});
 export const popupOpen = writable<boolean>(false);
-export const error = writable<string | null>(null);
+/** Which login step failed, so the landing page can tell the user. null: nothing to report. */
+export const loginError = writable<"start" | null>(null);
