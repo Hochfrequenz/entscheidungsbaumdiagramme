@@ -32,20 +32,24 @@
   let translateX = 0;
   let translateY = 0;
 
-  let isPanning = false;
+  let panPointer: number | null = null; // the pointer that pans the diagram
   let startX = 0;
   let startY = 0;
   let startTranslateX = 0;
   let startTranslateY = 0;
   let updateSizeTimeout: ReturnType<typeof setTimeout> | undefined;
 
-  const CLICK_TOLERANCE_PX = 4; // a mouse movement beyond this between mousedown and click is a pan, not a click
+  // a movement beyond this between pointerdown and click is a pan, not a click
+  const CLICK_TOLERANCE_PX = 4;
+  const TOUCH_CLICK_TOLERANCE_PX = 8; // a finger wobbles more than a mouse
   const FIT_PADDING = 0.9; // share of the view the highlighted way may fill
   const FIT_MAX_SCALE = 2;
   const FIT_TOP_INSET = 80; // keeps the way clear of the status chip at the top
   let downX = 0;
   let downY = 0;
   let hasDown = false;
+  let tolerance = CLICK_TOLERANCE_PX;
+  let dragged = false; // the pointer passed the tolerance: a pan, even if it comes back
   let graph: EbdGraph | null = null;
   let way: Way | null = null;
   let nodeElements: { title: string; el: Element }[] = [];
@@ -94,12 +98,18 @@
     }
   }
 
-  function handleMouseDown(event: MouseEvent) {
-    if (event.button !== LEFT_MOUSE_BUTTON) return;
-    isPanning = true;
+  // one code path for mouse, pen and finger; further fingers are ignored
+  function handlePointerDown(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== LEFT_MOUSE_BUTTON) return;
+    panPointer = event.pointerId;
     downX = event.clientX;
     downY = event.clientY;
     hasDown = true;
+    dragged = false;
+    tolerance =
+      event.pointerType === "touch"
+        ? TOUCH_CLICK_TOLERANCE_PX
+        : CLICK_TOLERANCE_PX;
     startX = event.clientX;
     startY = event.clientY;
     startTranslateX = translateX;
@@ -107,16 +117,28 @@
     svgWrapper.style.cursor = "grabbing";
   }
 
-  function handleMouseMove(event: MouseEvent) {
-    if (!isPanning) return;
+  function handlePointerMove(event: PointerEvent) {
+    if (event.pointerId !== panPointer) return;
+    // released where no pointerup reached us (e.g. under a context menu)
+    if ((event.buttons & 1) === 0) {
+      endPan(event);
+      return;
+    }
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
     translateX = startTranslateX + dx;
     translateY = startTranslateY + dy;
+    // capture only now: with capture from pointerdown on, a click would be retargeted to the
+    // wrapper and no longer find the result box
+    if (!dragged && Math.hypot(dx, dy) > tolerance) {
+      dragged = true;
+      svgWrapper.setPointerCapture(event.pointerId);
+    }
   }
 
-  function handleMouseUp() {
-    isPanning = false;
+  function endPan(event: PointerEvent) {
+    if (event.pointerId !== panPointer) return;
+    panPointer = null;
     if (svgWrapper) {
       svgWrapper.style.cursor = "grab";
     }
@@ -278,8 +300,8 @@
   function handleClick(event: MouseEvent) {
     const moved =
       hasDown &&
-      Math.hypot(event.clientX - downX, event.clientY - downY) >
-        CLICK_TOLERANCE_PX;
+      (dragged ||
+        Math.hypot(event.clientX - downX, event.clientY - downY) > tolerance);
     hasDown = false;
     if (moved) return; // end of a pan
     const target = event.target as Element | null;
@@ -342,11 +364,13 @@
   const zoomModifierKey = isMac ? "Cmd" : "Strg";
 
   onMount(() => {
-    // Handles mouse release outside the container
-    window.addEventListener("mouseup", handleMouseUp);
+    // on window: a release outside the frame ends the pan, also before the pointer is captured
+    window.addEventListener("pointerup", endPan);
+    window.addEventListener("pointercancel", endPan);
     window.addEventListener("keydown", handleKeydown);
     return () => {
-      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("pointerup", endPan);
+      window.removeEventListener("pointercancel", endPan);
       window.removeEventListener("keydown", handleKeydown);
     };
   });
@@ -463,13 +487,16 @@
     </div>
 
     <div class="flex-1 overflow-hidden relative">
+      <!-- touch-action: a finger on the frame pans the diagram, not the page; the page scrolls
+           outside the frame. Pinch zoom of the page stays where the browser knows `pinch-zoom`,
+           so a zoomed-in page can always be zoomed out again. -->
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
       <div
-        class="absolute inset-0 cursor-grab select-none"
+        class="absolute inset-0 cursor-grab select-none touch-none supports-[touch-action:pinch-zoom]:touch-pinch-zoom"
         bind:this={svgWrapper}
         on:wheel={handleWheel}
-        on:mousedown={handleMouseDown}
-        on:mousemove={handleMouseMove}
+        on:pointerdown={handlePointerDown}
+        on:pointermove={handlePointerMove}
         on:click={handleClick}
       >
         <div

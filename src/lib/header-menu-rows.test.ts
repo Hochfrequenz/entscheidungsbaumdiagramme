@@ -119,3 +119,43 @@ describe.each(BUTTONS)("$word in the header menu", ({ word, path, wide }) => {
     }
   });
 });
+
+// The rows are only full width if the containers around the buttons let them stretch.
+describe("the containers of the header menu rows", () => {
+  it("stretch every action below xl", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    isAuthenticated.set(true);
+    const { default: Page } =
+      (await import("../routes/ebd/+page.svelte")) as unknown as {
+        default: Parameters<typeof mount>[0];
+      };
+    mounted = mount(Page, {
+      target: document.body,
+      props: {
+        data: {
+          initialState: { formatVersion: "FV2610", ebd: "" },
+          formatVersions: [],
+          ebds: {},
+          metadata: {},
+          roles: [],
+          chapters: [],
+        },
+      },
+    });
+    flushSync();
+
+    const mcpRoot = document.querySelector(
+      'button[aria-label="Mit KI-Agent verbinden"]',
+    )!.parentElement!;
+    expect(mcpRoot.classList).toContain("max-xl:self-stretch");
+
+    const column = mcpRoot.parentElement!;
+    expect(column.classList).toContain("max-xl:flex-col");
+    // a flex column stretches its items unless another alignment is set
+    expect(
+      [...column.classList].filter((name) =>
+        /(^|:)items-(?!stretch$)/.test(name),
+      ),
+    ).toEqual([]);
+  });
+});
